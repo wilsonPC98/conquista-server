@@ -73,9 +73,9 @@ if (Test-Path $gameSetupPath) {
         $out.Add($line)
         if ($line.Trim() -eq '[ScreenMode]') {
             $out.Add('FullScrType=1')
-            $out.Add('ScreenModeRecord=2')
-            $out.Add('ScrWidth=1024')
-            $out.Add('ScrHeight=768')
+            $out.Add('ScreenModeRecord=0')
+            $out.Add('ScrWidth=800')
+            $out.Add('ScrHeight=600')
         }
     }
     Set-Content -Path $gameSetupPath -Value $out -Encoding ASCII

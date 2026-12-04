@@ -178,6 +178,9 @@ namespace ConquistaLauncher
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool GetExitCodeThread(IntPtr hThread, out uint lpExitCode);
 
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetExitCodeProcess(IntPtr hProcess, out uint lpExitCode);
+
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Ansi)]
         private static extern IntPtr GetModuleHandleA(string lpModuleName);
 
@@ -313,8 +316,7 @@ namespace ConquistaLauncher
 
                 var dllSpecs = new[]
                 {
-                    new { Name = "COHook.dll", Required = false },
-                    new { Name = "CLHook.dll", Required = true },
+                    new { Name = "COHook.dll", Required = true },
                     new { Name = "COFlashFixer.dll", Required = true }
                 };
 
@@ -345,6 +347,14 @@ namespace ConquistaLauncher
                     throw new InvalidOperationException("ResumeThread(final) falló: " + Marshal.GetLastWin32Error());
 
                 appendLog("Resumed Conquer.exe cleanly. Injected DLLs: " + string.Join(", ", injected.ToArray()));
+                if (interactiveDialog)
+                {
+                    var runSw = Stopwatch.StartNew();
+                    WaitForSingleObject(pi.hProcess, INFINITE);
+                    uint procExit = 0;
+                    GetExitCodeProcess(pi.hProcess, out procExit);
+                    appendLog(string.Format("Conquer.exe exited with code 0x{0:X8} after {1} ms.", procExit, runSw.ElapsedMilliseconds));
+                }
                 return 0;
             }
             catch (Exception ex)
