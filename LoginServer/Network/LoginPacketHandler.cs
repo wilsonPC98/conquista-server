@@ -10,7 +10,9 @@
 // Created: 2016/11/23 10:02
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using DB.Entities;
 using DB.Repositories;
 using LoginServer.Structures;
@@ -43,11 +45,14 @@ namespace LoginServer.Network
                 if (BitConverter.ToUInt16(pPacket, 0) == 276 &&
                     (pType == PacketType.MSG_ACCOUNT1))
                 {
-                    var pRequest = new MsgAccount(pPacket, pClient.IpAddress.GetHashCode());
+                    byte[] rawPwEncrypted = new byte[16];
+                    Buffer.BlockCopy(pPacket, 132, rawPwEncrypted, 0, 16);
+                    int authSeed = pClient.IpAddress.GetHashCode();
+                    var pRequest = new MsgAccount(pPacket, authSeed);
 
                     // tells the console that the user x is trying to login on server y
                     ServerKernel.Log.SaveLog(string.Format("User [{0}] is trying to login on server [{1}].",
-                        pClient.Account, pRequest.Server), false, "Login_Server");
+                        pRequest.Account, pRequest.Server), false, "Login_Server");
 
                     // let's check if user is spamming login requests
                     LoginAttemptRecord pLogin = null;
@@ -73,59 +78,23 @@ namespace LoginServer.Network
                         // yes
                         pClient.Account = pUser;
 
-                        // check uncommon characters
-                        var szPw = string.Empty;
-                        foreach (var c in pRequest.Password)
-                        {
-                            switch (c)
-                            {
-                                case '-':
-                                    szPw += '0';
-                                    break;
-                                case '#':
-                                    szPw += '1';
-                                    break;
-                                case '(':
-                                    szPw += '2';
-                                    break;
-                                case '"':
-                                    szPw += '3';
-                                    break;
-                                case '%':
-                                    szPw += '4';
-                                    break;
-                                case '\f':
-                                    szPw += '5';
-                                    break;
-                                case '\'':
-                                    szPw += '6';
-                                    break;
-                                case '$':
-                                    szPw += '7';
-                                    break;
-                                case '&':
-                                    szPw += '8';
-                                    break;
-                                case '!':
-                                    szPw += '9';
-                                    break;
-                                default:
-                                    szPw += c;
-                                    break;
-                            }
-                        }
-
-                        //bool bSuccess = true;
-                        // check if user has input the right password
-                        if (pUser.Password != WhirlpoolHash.Hash(szPw))
+                        string matchedMode;
+                        string pwDiag;
+                        if (!VerifyPasswordCandidates(rawPwEncrypted, pRequest.Account, authSeed, pRequest.Password, pUser.Password, out matchedMode, out pwDiag))
                         {
                             // invalid pw
                             pClient.Send(new MsgConnectEx(RejectionType.INVALID_PASSWORD));
                             ServerKernel.Log.SaveLog(
-                                string.Format("User [{0}] entered an invalid password [{1}].", pUser.Username,
-                                    pClient.IpAddress), true, "LoginServer");
+                                string.Format("User [{0}] entered an invalid password [{1}] ({2}).", pUser.Username,
+                                    pClient.IpAddress, pwDiag), true, "LoginServer");
                             pClient.Disconnect();
                             return;
+                        }
+                        if (matchedMode != "rc5_seed+nd")
+                        {
+                            ServerKernel.Log.SaveLog(
+                                string.Format("User [{0}] authenticated via fallback cipher [{1}].", pUser.Username, matchedMode),
+                                false, "Login_Server");
                         }
 
                         if (pUser.Lock > 0) // user is banned?
@@ -247,6 +216,85 @@ namespace LoginServer.Network
                 aPacket += String.Format("{0:X2} ", packet[index]);
 
             ServerKernel.Log.SaveLog(aPacket, true, "missing_packet", LogType.DEBUG);
+        }
+
+        private static bool VerifyPasswordCandidates(
+            byte[] rawEncrypted,
+            string accountName,
+            int authSeed,
+            string decodedPassword,
+            string expectedHash,
+            out string matchedMode,
+            out string diagSummary)
+        {
+            var candidates = new List<KeyValuePair<string, string>>
+            {
+                new KeyValuePair<string, string>("rc5_seed+nd", NormalizeNumpadPassword(decodedPassword)),
+                new KeyValuePair<string, string>("rc5_static+nd", NormalizeNumpadPassword(DecryptBlock(rawEncrypted, false, true, authSeed, accountName))),
+                new KeyValuePair<string, string>("rc5_seed", DecryptBlock(rawEncrypted, true, false, authSeed, accountName)),
+                new KeyValuePair<string, string>("rc5_static", DecryptBlock(rawEncrypted, false, false, authSeed, accountName))
+            };
+
+            var diagParts = new List<string>(candidates.Count);
+            foreach (var candidate in candidates)
+            {
+                string pw = candidate.Value ?? string.Empty;
+                bool isAscii = pw.Length > 0 && pw.All(c => c >= 32 && c <= 126);
+                diagParts.Add(string.Format("{0}:len={1},ascii={2}", candidate.Key, pw.Length, isAscii));
+
+                if (!string.IsNullOrEmpty(pw) && WhirlpoolHash.Hash(pw) == expectedHash)
+                {
+                    matchedMode = candidate.Key;
+                    diagSummary = string.Join(";", diagParts);
+                    return true;
+                }
+            }
+
+            matchedMode = string.Empty;
+            diagSummary = string.Join(";", diagParts);
+            return false;
+        }
+
+        private static string DecryptBlock(byte[] rawEncrypted, bool useSeed, bool useNetDragon, int authSeed, string accountName)
+        {
+            var buffer = new byte[rawEncrypted.Length];
+            Buffer.BlockCopy(rawEncrypted, 0, buffer, 0, rawEncrypted.Length);
+
+            var rc5 = useSeed ? new RivestCipher5(authSeed) : new RivestCipher5();
+            rc5.Decrypt(buffer);
+
+            if (useNetDragon)
+                new NetDragonPasswordCipher(accountName).Decrypt(buffer);
+
+            int end = Array.IndexOf(buffer, (byte)0);
+            int count = end >= 0 ? end : buffer.Length;
+            return Encoding.GetEncoding(1252).GetString(buffer, 0, count);
+        }
+
+        private static string NormalizeNumpadPassword(string raw)
+        {
+            if (string.IsNullOrEmpty(raw))
+                return string.Empty;
+
+            var sb = new StringBuilder(raw.Length);
+            foreach (var c in raw)
+            {
+                switch (c)
+                {
+                    case '-': sb.Append('0'); break;
+                    case '#': sb.Append('1'); break;
+                    case '(': sb.Append('2'); break;
+                    case '"': sb.Append('3'); break;
+                    case '%': sb.Append('4'); break;
+                    case '\f': sb.Append('5'); break;
+                    case '\'': sb.Append('6'); break;
+                    case '$': sb.Append('7'); break;
+                    case '&': sb.Append('8'); break;
+                    case '!': sb.Append('9'); break;
+                    default: sb.Append(c); break;
+                }
+            }
+            return sb.ToString();
         }
     }
 }
