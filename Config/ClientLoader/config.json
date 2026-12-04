@@ -42,7 +42,7 @@
   "HighResolution": false,
   "FHDResolution": false,
   "FullScreen": false,
-  "ServernameChange": true,
+  "ServernameChange": false,
   "DisableAutoFixFlash": false,
   "Title": "Conquista 2.0 (5517)",
   "Description": "Servidor privado local de Conquista Online v5517",

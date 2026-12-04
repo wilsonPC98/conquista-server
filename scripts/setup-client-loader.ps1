@@ -5,17 +5,64 @@
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-$loaderExe = Join-Path (Split-Path -Parent $root) "conquer-loader\release\ConquerLoader.exe"
+$loaderRoot = Join-Path (Split-Path -Parent $root) "conquer-loader"
+$loaderExe = Join-Path $loaderRoot "release\ConquerLoader.exe"
+$resourcesDir = Join-Path $loaderRoot "ConquerLoader\ConquerLoader\Resources"
 $configJson = Join-Path $root "Config\ClientLoader\config.json"
+$launcherExe = Join-Path $root "Tools\ConquistaLauncher\bin\ConquistaLauncher.exe"
 
 if (-not (Test-Path $ClientPath)) { throw "La carpeta del cliente no existe: $ClientPath" }
 if (-not (Test-Path (Join-Path $ClientPath "Conquer.exe"))) {
     Write-Warning "No se encontró Conquer.exe en $ClientPath. Asegúrate de que sea la carpeta raíz del cliente v5517."
 }
-if (-not (Test-Path $loaderExe)) { throw "No se encontró ConquerLoader.exe en $loaderExe" }
 
-Copy-Item -Path $loaderExe -Destination (Join-Path $ClientPath "ConquerLoader.exe") -Force
+& (Join-Path $PSScriptRoot "build-launcher.ps1")
+
+if (-not (Test-Path $launcherExe)) { throw "No se encontró ConquistaLauncher.exe en $launcherExe" }
+Copy-Item -Path $launcherExe -Destination (Join-Path $ClientPath "ConquistaLauncher.exe") -Force
 Copy-Item -Path $configJson -Destination (Join-Path $ClientPath "config.json") -Force
 
-Write-Host "ConquerLoader.exe y config.json copiados a $ClientPath."
-Write-Host "Abre ConquerLoader.exe desde esa carpeta para entrar al servidor 'Conquista' (127.0.0.1:9958)."
+if (Test-Path $loaderExe) {
+    Copy-Item -Path $loaderExe -Destination (Join-Path $ClientPath "ConquerLoader.exe") -Force
+}
+
+$dllMappings = @(
+    @{ Src = "COServerDat.dll";       Dst = "COHook.dll" },
+    @{ Src = "CLHook_Legacy.dll";     Dst = "CLHook.dll" },
+    @{ Src = "COFlashFixer_DLL.dll";  Dst = "COFlashFixer.dll" }
+)
+
+foreach ($map in $dllMappings) {
+    $srcPath = Join-Path $resourcesDir $map.Src
+    if (Test-Path $srcPath) {
+        Copy-Item -Path $srcPath -Destination (Join-Path $ClientPath $map.Dst) -Force
+    } else {
+        Write-Warning "No se encontró DLL opcional en recursos: $srcPath"
+    }
+}
+
+$versionDatPath = Join-Path $ClientPath "version.dat"
+if (Test-Path $versionDatPath) {
+    $verContent = (Get-Content -Path $versionDatPath -Raw).Trim()
+    if ($verContent -and -not $verContent.StartsWith("#")) {
+        [System.IO.File]::WriteAllText($versionDatPath, "#" + $verContent)
+    }
+}
+
+$clHookIni = @"
+[CLHook]
+HOST=127.0.0.1
+GAMEHOST=127.0.0.1
+PORT=9958
+GAMEPORT=5816
+SERVERNAME=
+ENABLE_HOSTNAME=0
+HOSTNAME=
+SERVER_VERSION=5517
+SERVERNAME_MEMORYADDRESS=
+DISABLE_AUTOFIX_FLASH=1
+"@
+Set-Content -Path (Join-Path $ClientPath "CLHook.ini") -Value $clHookIni -Encoding ASCII
+
+Write-Host "Despliegue completado en $ClientPath (ConquistaLauncher.exe, DLLs y CLHook.ini)."
+Write-Host "Abre ConquistaLauncher.exe desde esa carpeta para entrar al servidor 'Conquista' (127.0.0.1:9958)."
