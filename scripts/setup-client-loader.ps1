@@ -64,5 +64,22 @@ DISABLE_AUTOFIX_FLASH=1
 "@
 Set-Content -Path (Join-Path $ClientPath "CLHook.ini") -Value $clHookIni -Encoding ASCII
 
+$gameSetupPath = Join-Path $ClientPath "ini\GameSetUp.ini"
+if (Test-Path $gameSetupPath) {
+    $lines = Get-Content -Path $gameSetupPath
+    $filtered = $lines | Where-Object { $_ -notmatch '^(FullScrType|ScreenModeRecord|ScrWidth|ScrHeight)=' }
+    $out = New-Object System.Collections.Generic.List[string]
+    foreach ($line in $filtered) {
+        $out.Add($line)
+        if ($line.Trim() -eq '[ScreenMode]') {
+            $out.Add('FullScrType=1')
+            $out.Add('ScreenModeRecord=2')
+            $out.Add('ScrWidth=1024')
+            $out.Add('ScrHeight=768')
+        }
+    }
+    Set-Content -Path $gameSetupPath -Value $out -Encoding ASCII
+}
+
 Write-Host "Despliegue completado en $ClientPath (ConquistaLauncher.exe, DLLs y CLHook.ini)."
 Write-Host "Abre ConquistaLauncher.exe desde esa carpeta para entrar al servidor 'Conquista' (127.0.0.1:9958)."

@@ -47,6 +47,7 @@ namespace MsgServer.Network.GameServer
             // Create the client for the asynchronous state:
             Client client = new Client(this, state.Socket, new BlowfishCipher());
             state.Client = client;
+            ServerKernel.Log.SaveLog(string.Format("GameSocket Connect from [{0}].", client.IpAddress), false, "CQ_Server");
             client.Send(client.Exchange.Request());
         }
 
@@ -75,8 +76,14 @@ namespace MsgServer.Network.GameServer
 
                         // Process the key and configure Blowfish:
                         client.Cipher = client.Exchange.Respond(key, client.Cipher as BlowfishCipher);
+                        ServerKernel.Log.SaveLog(string.Format("GameSocket DH Exchange OK for [{0}].", client.IpAddress), false, "CQ_Server");
                     }
-                    else client.Disconnect();
+                    else
+                    {
+                        ServerKernel.Log.SaveLog(string.Format("GameSocket DH Exchange length mismatch from [{0}]: expected={1}, actual={2}.",
+                            client.IpAddress, packetLength + 7, client.Packet.Length), true, "CQ_Server");
+                        client.Disconnect();
+                    }
                 }
         }
 

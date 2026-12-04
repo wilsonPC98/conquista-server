@@ -45,6 +45,7 @@ namespace MsgServer.Network.GameServer.Handlers
                 // Decrypt important client data from the Account Server:
                 var pCipher = new PhoenixTransferCipher(ServerKernel.TransferKey, ServerKernel.TransferSalt, pClient.IpAddress);
                 var pDecrypted = pCipher.Decrypt(new[] { pMsg.Identity, pMsg.Authentication });
+                ServerKernel.Log.SaveLog(string.Format("MsgConnect from [{0}] decrypted id={1}.", pClient.IpAddress, pDecrypted[0]), false, "CQ_Server");
 
                 // let's check if the player has really requested the login into the account server
                 LoginRequest pRequest;
@@ -53,6 +54,7 @@ namespace MsgServer.Network.GameServer.Handlers
                     // user found
                     if (!pRequest.IsValid(pDecrypted[0], pDecrypted[1], pClient.IpAddress))
                     {
+                        ServerKernel.Log.SaveLog(string.Format("MsgConnect token invalid for id={0} ip={1}.", pDecrypted[0], pClient.IpAddress), true, "CQ_Server");
                         // something is not right, disconnect.
                         pClient.Disconnect();
                         return;
@@ -63,6 +65,7 @@ namespace MsgServer.Network.GameServer.Handlers
                     Client trash;
                     if (!ServerKernel.CharacterCreation.TryRemove(pDecrypted[0], out trash))
                     {
+                        ServerKernel.Log.SaveLog(string.Format("MsgConnect login token missing for id={0} ip={1}.", pDecrypted[0], pClient.IpAddress), true, "CQ_Server");
                         // user did not request a login token on the account server
                         pClient.Disconnect();
                         return;
