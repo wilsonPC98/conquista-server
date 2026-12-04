@@ -34,7 +34,7 @@ namespace LoginServer.Threading
             _tCheckBan.Update();
 
             var remove = new List<BannedAddress>();
-            while (true)
+            while (_running)
             {
                 if (_tTitle.ToNextTime())
                     Program.UpdateWindowTitle();

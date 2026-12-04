@@ -17,12 +17,14 @@ namespace LoginServer.Threading
 {
     public static partial class ThreadHandling
     {
-        private static readonly Thread _P_COMMON = new Thread(ServerTasks) { Priority = ThreadPriority.BelowNormal };
+        private static volatile bool _running = true;
+        private static readonly Thread _P_COMMON = new Thread(ServerTasks) { Priority = ThreadPriority.BelowNormal, IsBackground = true };
 
         public static void StartThreading()
         {
             try
             {
+                _running = true;
                 if (_P_COMMON.ThreadState != ThreadState.Running)
                     _P_COMMON.Start();
             }
@@ -30,7 +32,8 @@ namespace LoginServer.Threading
             {
                 ServerKernel.Log.SaveLog(ex.ToString(), true, "LoginServer", LogType.EXCEPTION);
                 ServerKernel.Log.SaveLog("Server will be closed...", true, "LoginServer", LogType.ERROR);
-                Console.ReadKey();
+                if (!Console.IsInputRedirected)
+                    Console.ReadKey();
                 Environment.Exit(-1);
             }
         }
@@ -39,14 +42,16 @@ namespace LoginServer.Threading
         {
             try
             {
-                if (_P_COMMON.ThreadState != ThreadState.Aborted)
-                    _P_COMMON.Abort();
+                _running = false;
+                if (_P_COMMON.IsAlive)
+                    _P_COMMON.Join(1500);
             }
             catch (Exception ex)
             {
                 ServerKernel.Log.SaveLog(ex.ToString(), true, "LoginServer", LogType.EXCEPTION);
                 ServerKernel.Log.SaveLog("Server will be closed...", true, "LoginServer", LogType.ERROR);
-                Console.ReadKey();
+                if (!Console.IsInputRedirected)
+                    Console.ReadKey();
                 Environment.Exit(-1);
             }
         }

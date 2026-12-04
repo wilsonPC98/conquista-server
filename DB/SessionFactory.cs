@@ -128,13 +128,14 @@ namespace DB
         /// <returns>The SessionFactory so you can use it to Mappings and w/e.</returns>
         internal ISessionFactory CreateSessionFactory()
         {
+            string szString = string.Format("Server={0};Port={1};Database={2};Uid={3};Password={4};charset=utf8mb4;SslMode=None;"
+                , _hostname, _port, _database, _username, _password);
             var session = Fluently
                 .Configure()
-                .Database(MySQLConfiguration.Standard.ConnectionString(x => x
-                    .Server(_hostname)
-                    .Username(_username)
-                    .Password(_password)
-                    .Database(_database)))
+                .Database(MySQLConfiguration.Standard
+                    .Dialect<NHibernate.Dialect.MySQL8Dialect>()
+                    .Driver<NHibernate.Driver.MySqlConnector.MySqlConnectorDriver>()
+                    .ConnectionString(szString))
                 .Mappings(m => m.FluentMappings.AddFromAssemblyOf<SessionFactory>());
             //SchemaMetadataUpdater.QuoteTableAndColumns(session);
             session.ExposeConfiguration(x => x.SetProperty("hbm2ddl.keywords", "auto-quote"));
@@ -143,11 +144,14 @@ namespace DB
 
         internal ISessionFactory CreateLoginFactory()
         {
-            string szString = string.Format("Server={0};Port={1};Database={2};Uid={3};Password={4};charset=utf8;"
+            string szString = string.Format("Server={0};Port={1};Database={2};Uid={3};Password={4};charset=utf8mb4;SslMode=None;"
                 , _hostname, _port, _database, _username, _password);
             var session = Fluently
                 .Configure()
-                .Database(MySQLConfiguration.Standard.ConnectionString(szString))
+                .Database(MySQLConfiguration.Standard
+                    .Dialect<NHibernate.Dialect.MySQL8Dialect>()
+                    .Driver<NHibernate.Driver.MySqlConnector.MySqlConnectorDriver>()
+                    .ConnectionString(szString))
                 .Mappings(m => m.FluentMappings.AddFromAssemblyOf<SessionFactory>());
             session.ExposeConfiguration(x => x.SetProperty("hbm2ddl.keywords", "auto-quote"));
             return session.BuildSessionFactory();

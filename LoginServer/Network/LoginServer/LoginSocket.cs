@@ -253,6 +253,9 @@ namespace LoginServer.Network.LoginServer
                     return; // hope it doesn't happen :)
                 }
 
+                if (pClient.Account == null)
+                    return;
+
                 Client trash;
                 if (!ServerKernel.Players.TryRemove(pClient.Account.Identity, out trash))
                     return; // why this might happen?

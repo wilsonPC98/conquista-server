@@ -18,7 +18,8 @@ namespace ServerCore.Security
     using Phoenix.Interfaces;
 #else
     using System;
-    using System.Runtime.InteropServices;
+    using Org.BouncyCastle.Crypto.Engines;
+    using Org.BouncyCastle.Crypto.Parameters;
 #endif
 
     /// <summary>
@@ -520,69 +521,43 @@ namespace ServerCore.Security
 
 #else
 
-        [DllImport(Utils.OpenSSLLib, CallingConvention = CallingConvention.Cdecl)]
-        public extern static void CAST_set_key(IntPtr _key, int len, byte[] data);
-
-        [DllImport(Utils.OpenSSLLib, CallingConvention = CallingConvention.Cdecl)]
-        public extern static void CAST_cfb64_encrypt(byte[] in_, byte[] out_, int length, IntPtr schedule, byte[] ivec, ref int num, int enc);
-
-        [DllImport(Utils.OpenSSLLib, CallingConvention = CallingConvention.Cdecl)]
-        public extern static void CAST_cfb64_encrypt(byte[] in_, byte* out_, int length, IntPtr schedule, byte[] ivec, ref int num, int enc);
-
-        [StructLayout(LayoutKind.Sequential)]
-        struct Bf_key_st
-        {
-            [MarshalAs(UnmanagedType.ByValArray, SizeConst = 18)]
-            public UInt32[] P;
-            [MarshalAs(UnmanagedType.ByValArray, SizeConst = 1024)]
-            public UInt32[] S;
-        }
-
-        private IntPtr _key;
-        private byte[] _encryptIv;
-        private byte[] _decryptIv;
+        private readonly Cast5Engine _engine;
+        private readonly byte[] _encryptIv;
+        private readonly byte[] _decryptIv;
         private int _encryptNum;
         private int _decryptNum;
 
         /// <summary>
-        /// Blowfish is a keyed, symmetric block cipher, designed in 1993 by Bruce Schneier and included in a large 
-        /// number of cipher suites and encryption products. Blowfish provides a good encryption rate in software and no 
-        /// effective cryptanalysis of it has been found to date. However, the Advanced Encryption Standard now receives 
-        /// more attention. Schneier designed Blowfish as a general-purpose algorithm, intended as an alternative to the 
-        /// aging DES and free of the problems and constraints associated with other algorithms. Schneier has stated that, 
-        /// "Blowfish is unpatented, and will remain so in all countries. The algorithm is hereby placed in the public 
-        /// domain, and can be freely used by anyone." The implementation type in use is CFB64.
+        /// Pure managed CAST-128 (CAST5) CFB-64 implementation compatible with OpenSSL CAST_set_key / CAST_cfb64_encrypt
+        /// used by Conquer Online 5517 clients without requiring native x86 libeay32.dll.
         /// </summary>
         public BlowfishCipher()
         {
-            _encryptIv = new byte[8] { 0, 0, 0, 0, 0, 0, 0, 0 };
-            _decryptIv = new byte[8] { 0, 0, 0, 0, 0, 0, 0, 0 };
-            Bf_key_st key = new Bf_key_st
-            {
-                P = new UInt32[16 + 2],
-                S = new UInt32[4 * 256]
-            };
-            _key = Marshal.AllocHGlobal(key.P.Length * sizeof(UInt32) + key.S.Length * sizeof(UInt32));
-            Marshal.StructureToPtr(key, _key, false);
+            _engine = new Cast5Engine();
+            _encryptIv = new byte[BF_BLOCK_SIZE];
+            _decryptIv = new byte[BF_BLOCK_SIZE];
             _encryptNum = 0;
             _decryptNum = 0;
-            KeySchedule(InitialKey);
-        }
-
-        ~BlowfishCipher()
-        {
-            Marshal.FreeHGlobal(_key);
+            if (InitialKey != null)
+                KeySchedule(InitialKey);
         }
 
         /// <summary>
         /// This method is called by the server to generate keys for the client. It is not unique to each client since
-        /// the server uses a static key (one that the client recognizes). 
+        /// the server uses a static key (one that the client recognizes).
         /// </summary>
         public void KeySchedule(byte[] key)
         {
+            if (key == null || key.Length == 0)
+                throw new ArgumentException("Cipher key cannot be null or empty.", nameof(key));
+
             _encryptNum = 0;
             _decryptNum = 0;
-            CAST_set_key(_key, key.Length, key);
+
+            int len = Math.Min(key.Length, 16);
+            byte[] truncated = new byte[len];
+            Buffer.BlockCopy(key, 0, truncated, 0, len);
+            _engine.Init(true, new KeyParameter(truncated));
         }
 
         public void GenerateKeys(int account, int authentication) { throw new System.NotImplementedException(); }
@@ -594,7 +569,7 @@ namespace ServerCore.Security
         /// <param name="iv">The decryption initialization vector from key exchange.</param>
         public bool SetDecryptionIV(byte[] iv)
         {
-            System.Buffer.BlockCopy(iv, 0, _decryptIv, 0, 8);
+            System.Buffer.BlockCopy(iv, 0, _decryptIv, 0, BF_BLOCK_SIZE);
             return true;
         }
 
@@ -605,49 +580,55 @@ namespace ServerCore.Security
         /// <param name="iv">The encryption initialization vector from key exchange.</param>
         public bool SetEncryptionIV(byte[] iv)
         {
-            System.Buffer.BlockCopy(iv, 0, _encryptIv, 0, 8);
+            System.Buffer.BlockCopy(iv, 0, _encryptIv, 0, BF_BLOCK_SIZE);
             return true;
         }
 
         /// <summary>
-        /// This method accepts the packet buffer and the total length that will be decrypted in bytes. It then 
-        /// decrypts the buffer using the algorithm defined in the function. It's used when receiving packets from 
-        /// the client. The buffer is copied while being decrypted so that the original array is untouched.
+        /// This method accepts the packet buffer and the total length that will be decrypted in bytes. It then
+        /// decrypts the buffer using CAST-128 CFB-64.
         /// </summary>
-        /// <param name="buffer">The buffer being decrypted.</param>
-        /// <param name="length">The length being decrypted.</param>
         public byte[] Decrypt(byte[] buffer, int length)
         {
             byte[] result = new byte[length];
-            CAST_cfb64_encrypt(buffer, result, length, _key, _decryptIv, ref _decryptNum, 0);
+            Decrypt(result, buffer, length, 0);
             return result;
         }
 
         /// <summary>
-        /// This method accepts the packet buffer and the total length that will be decrypted in bytes. It then 
-        /// decrypts the buffer using the algorithm defined in the function. It's used when receiving packets from 
-        /// the client. The buffer is decrypted into the packet array.
+        /// This method accepts the packet buffer and the total length that will be decrypted in bytes. It then
+        /// decrypts the buffer into the packet array starting at position.
         /// </summary>
-        /// <param name="packet">The pointed packet receiving new data to.</param>
-        /// <param name="buffer">The encrypted buffer from the client's socket.</param>
-        /// <param name="length">The length to decrypt bytes for.</param>
-        /// <param name="offset">The position to begin writing data to in the pointed packet</param>
         public void Decrypt(byte[] packet, byte[] buffer, int length, int position)
         {
-            fixed (byte* ptr = packet)
-                CAST_cfb64_encrypt(buffer, ptr + position, length, _key, _decryptIv, ref _decryptNum, 0);
+            for (int i = 0; i < length; i++)
+            {
+                if (_decryptNum == 0)
+                    _engine.ProcessBlock(_decryptIv, 0, _decryptIv, 0);
+
+                byte c = buffer[i];
+                packet[position + i] = (byte)(c ^ _decryptIv[_decryptNum]);
+                _decryptIv[_decryptNum] = c;
+                _decryptNum = (_decryptNum + 1) & (BF_BLOCK_SIZE - 1);
+            }
         }
 
         /// <summary>
-        /// This method encrypts a byte array to be sent to the client. The array passed is copied as the encryption 
-        /// process takes place so that the original value is never altered.
+        /// This method encrypts a byte array to be sent to the client using CAST-128 CFB-64.
         /// </summary>
-        /// <param name="packet">The array of data being sent to the client as an encrypted packet.</param>
-        /// <param name="length">The length to encrypt for.</param>
         public byte[] Encrypt(byte[] packet, int length)
         {
             byte[] result = new byte[length];
-            CAST_cfb64_encrypt(packet, result, length, _key, _encryptIv, ref _encryptNum, 1);
+            for (int i = 0; i < length; i++)
+            {
+                if (_encryptNum == 0)
+                    _engine.ProcessBlock(_encryptIv, 0, _encryptIv, 0);
+
+                byte c = (byte)(packet[i] ^ _encryptIv[_encryptNum]);
+                result[i] = c;
+                _encryptIv[_encryptNum] = c;
+                _encryptNum = (_encryptNum + 1) & (BF_BLOCK_SIZE - 1);
+            }
             return result;
         }
 

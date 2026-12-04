@@ -56,6 +56,7 @@ namespace MsgServer
 
         static void Main()
         {
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
             if (Utils.IsWindows)
             {
                 // set close handler
@@ -188,6 +189,11 @@ namespace MsgServer
             do
             {
                 command = Console.ReadLine();
+                if (command == null)
+                {
+                    System.Threading.Thread.Sleep(500);
+                    continue;
+                }
                 if (!string.IsNullOrEmpty(command))
                 {
                     string[] pCom = command.Split(' ');

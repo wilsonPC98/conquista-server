@@ -43,7 +43,7 @@ namespace LoginServer.Network.MsgServer
         public void Disconnect(object pObj)
         {
             var pServer = pObj as GameServer;
-            if (pServer == null) return;
+            if (pServer == null || string.IsNullOrEmpty(pServer.ServerName)) return;
 
             ServerKernel.OnlineServers.TryRemove(pServer.ServerName, out pServer);
             ServerKernel.Log.SaveLog(string.Format("Server [{0}] has disconnected.", pServer.ServerName), true, LogType.WARNING);

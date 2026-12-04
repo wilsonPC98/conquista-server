@@ -33,6 +33,7 @@ namespace LoginServer
 
         static void Main()
         {
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
             Console.Title = "Starting login server, please wait...";
             CheckConfigurationFile();
 
@@ -94,7 +95,8 @@ namespace LoginServer
         {
             if (ServerCore.Utils.IsWindows)
             {
-                BlowfishCipher.InitialKey = Encoding.ASCII.GetBytes(ServerKernel.ConfigReader.GetEntryValue("Blowfish", "Key").ToString());
+                string blowfishKey = ServerKernel.ConfigReader.GetEntryValue("Blowfish", "Key")?.ToString() ?? "BC234xs45nme7HU9";
+                BlowfishCipher.InitialKey = Encoding.ASCII.GetBytes(blowfishKey);
             }
 
             ServerKernel.Log.SaveLog("Checking database...", true, "Login_Server");
@@ -154,14 +156,15 @@ namespace LoginServer
 
         public static void WriteAnalytic()
         {
-            ServerKernel.Log.SaveLog(false, new string('=', Console.WindowWidth), _LOGIN_ANALYTIC_LOG);
+            int lineWidth = Console.IsOutputRedirected ? 80 : Console.WindowWidth;
+            ServerKernel.Log.SaveLog(false, new string('=', lineWidth), _LOGIN_ANALYTIC_LOG);
             ServerKernel.Log.SaveLog(false,
                 string.Format("=== Conquer Online Login Server - {0} - {1}", "FoxConquer Project",
                     DateTime.Now.ToString("MMM yy dd hh:mm:ss")), _LOGIN_ANALYTIC_LOG);
             ServerKernel.Log.SaveLog(false,
                 string.Format("=== Start Server time is {0}",
                     ServerKernel.ServerStartTime.ToString("yyyy-MM-dd hh:mm:ss")), _LOGIN_ANALYTIC_LOG);
-            ServerKernel.Log.SaveLog(false, new string('=', Console.WindowWidth), _LOGIN_ANALYTIC_LOG);
+            ServerKernel.Log.SaveLog(false, new string('=', lineWidth), _LOGIN_ANALYTIC_LOG);
             ServerKernel.Log.SaveLog(false,
                 string.Format("=== Current time is {0}", DateTime.Now.ToString("yyyy-MM-dd hh:mm:ss")),
                 _LOGIN_ANALYTIC_LOG);
@@ -169,7 +172,7 @@ namespace LoginServer
             ServerKernel.Log.SaveLog(false,
                 string.Format("=== Server takes {0} days {1:00}:{2:00}:{3:00}", interval.Days, interval.Hours,
                     interval.Minutes, interval.Seconds), _LOGIN_ANALYTIC_LOG);
-            ServerKernel.Log.SaveLog(false, new string('=', Console.WindowWidth), _LOGIN_ANALYTIC_LOG);
+            ServerKernel.Log.SaveLog(false, new string('=', lineWidth), _LOGIN_ANALYTIC_LOG);
             ServerKernel.Log.SaveLog(false, string.Format("LastLoginUsername [\"{0}\"], LastLoginTime[{1}]", ServerKernel.LastLoginName, ServerKernel.LastLogin),
                 _LOGIN_ANALYTIC_LOG);
             ServerKernel.Log.SaveLog(false, string.Format(
@@ -196,6 +199,11 @@ namespace LoginServer
             do
             {
                 szCommand = Console.ReadLine();
+                if (szCommand == null)
+                {
+                    System.Threading.Thread.Sleep(500);
+                    continue;
+                }
                 if (string.IsNullOrEmpty(szCommand)) continue;
 
                 string[] szParsed = szCommand.Split(' ');

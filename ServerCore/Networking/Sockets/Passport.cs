@@ -49,7 +49,7 @@ namespace ServerCore.Networking.Sockets
         {
             Server = server;
             Socket = socket;
-            IpAddress = (socket.RemoteEndPoint as IPEndPoint).Address.ToString();
+            IpAddress = (socket?.RemoteEndPoint as IPEndPoint)?.Address.ToString() ?? "0.0.0.0";
             Cipher = cipher;
             SendLock = new object();
         }

@@ -249,7 +249,7 @@ namespace ServerCore.Networking.Sockets
                     int length = 0;
                     try { length = state.Socket.EndReceive(result); }
                     catch { if (passport != null) Disconnect(state); return; }
-                    if (passport != null)
+                    if (length >= sizeof(PacketHeader) && passport != null)
                     {
                         // Decrypt the packet header:
                         byte[] buffer = new byte[length];
