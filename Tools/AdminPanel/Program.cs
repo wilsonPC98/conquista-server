@@ -2,13 +2,21 @@ using System.Net.Sockets;
 using MySqlConnector;
 using ServerCore.Security;
 
-var builder = WebApplication.CreateBuilder(args);
+string repoRoot = FindRepoRoot();
+string webRoot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
+if (!Directory.Exists(webRoot))
+    webRoot = Path.Combine(repoRoot, "Tools", "AdminPanel", "wwwroot");
+
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    WebRootPath = webRoot
+});
 var app = builder.Build();
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
-string repoRoot = FindRepoRoot();
 var dbConfig = DbConfig.Load(repoRoot);
 
 app.MapGet("/api/status", async () =>

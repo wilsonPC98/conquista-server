@@ -22,6 +22,9 @@ if (-not (Test-Path $adminDll)) {
 }
 
 Write-Host "Iniciando Panel de Administración en http://127.0.0.1:5050 ..."
-Start-Process -FilePath $dotnet -ArgumentList "`"$adminDll`"" -WorkingDirectory $adminDir
-Start-Sleep -Seconds 2
+$panelOpen = (Test-NetConnection -ComputerName 127.0.0.1 -Port 5050 -WarningAction SilentlyContinue).TcpTestSucceeded
+if (-not $panelOpen) {
+    Start-Process -FilePath $dotnet -ArgumentList "`"$adminDll`"" -WorkingDirectory $adminDir
+    Start-Sleep -Seconds 2
+}
 Start-Process "http://127.0.0.1:5050"
