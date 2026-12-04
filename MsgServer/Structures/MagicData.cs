@@ -813,13 +813,29 @@ namespace MsgServer.Structures
                 }
 
                 if (!pRole.IsAlive)
+                {
                     m_pOwner.Kill(pRole, GetDieMode());
+                    if (m_pOwner is Character pChar && !m_pOwner.Map.IsTrainingMap() && pRole.IsMonster())
+                    {
+                        int nKillBonus = (int)(pRole.MaxLife * 0.2f);
+                        if (nKillBonus > 0)
+                            pChar.Send(string.Format(ServerString.STR_KILLING_EXPERIENCE, nKillBonus), ChatTone.TOP_LEFT);
+                    }
+                }
 
                 if (!bMgc2Dealt && Calculations.ChanceCalc(10f) && m_pOwner is Character)
                 {
                     (m_pOwner as Character).SendWeaponMagic2(pRole);
                     bMgc2Dealt = true;
                 }
+            }
+
+            if (nExp > 0 && m_pOwner is Character pOwnerChar)
+            {
+                if (pOwnerChar.Equipment.Items.TryGetValue(ItemPosition.RIGHT_HAND, out var rItem))
+                    pOwnerChar.WeaponSkill.AwardExperience((ushort)rItem.GetItemSubtype(), nExp);
+                if (pOwnerChar.Equipment.Items.TryGetValue(ItemPosition.LEFT_HAND, out var lItem))
+                    pOwnerChar.WeaponSkill.AwardExperience((ushort)lItem.GetItemSubtype(), nExp);
             }
 
             AwardExp(nExp, nExp, false, pMagic);
@@ -3933,7 +3949,7 @@ namespace MsgServer.Structures
 
                 if (!pTarget.IsAlive && !bMagicRecruit)
                 {
-                    int nBonusExp = (int)(pTarget.MaxLife * (5 / 100));
+                    int nBonusExp = (int)(pTarget.MaxLife * 0.05);
                     nExp += nBonusExp;
 
                     if (pOwner != null && !pOwner.Map.IsTrainingMap() && nBonusExp > 0)

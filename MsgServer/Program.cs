@@ -103,6 +103,21 @@ namespace MsgServer
                 ServerKernel.TransferKey = ServerKernel.ConfigReader.GetEntryValue("TransferKey", "Key").ToString();
                 ServerKernel.TransferSalt = ServerKernel.ConfigReader.GetEntryValue("TransferKey", "Salt").ToString();
                 ServerKernel.Blowfish = ServerKernel.ConfigReader.GetEntryValue("Blowfish", "Key").ToString();
+
+                float.TryParse(ServerKernel.ConfigReader.GetEntryValue("Rates", "EXP_RATE")?.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float expRate);
+                if (expRate > 0) ServerKernel.ExpRate = expRate;
+                float.TryParse(ServerKernel.ConfigReader.GetEntryValue("Rates", "DROP_RATE")?.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float dropRate);
+                if (dropRate > 0) ServerKernel.DropRate = dropRate;
+                float.TryParse(ServerKernel.ConfigReader.GetEntryValue("Rates", "MONEY_RATE")?.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float moneyRate);
+                if (moneyRate > 0) ServerKernel.MoneyRate = moneyRate;
+                float.TryParse(ServerKernel.ConfigReader.GetEntryValue("Rates", "CP_RATE")?.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float cpRate);
+                if (cpRate > 0) ServerKernel.CpRate = cpRate;
+                if (uint.TryParse(ServerKernel.ConfigReader.GetEntryValue("Rates", "START_MONEY")?.ToString(), out uint startMoney))
+                    ServerKernel.StartMoney = startMoney;
+                if (uint.TryParse(ServerKernel.ConfigReader.GetEntryValue("Rates", "START_EMONEY")?.ToString(), out uint startEmoney))
+                    ServerKernel.StartEmoney = startEmoney;
+                if (uint.TryParse(ServerKernel.ConfigReader.GetEntryValue("Rates", "START_BOUND_EMONEY")?.ToString(), out uint startBound))
+                    ServerKernel.StartBoundEmoney = startBound;
             } else
             {
                 var parser = new FileIniDataParser();
@@ -116,6 +131,21 @@ namespace MsgServer
                 ServerKernel.TransferKey = data["TransferKey"]["Key"];
                 ServerKernel.TransferSalt = data["TransferKey"]["Salt"];
                 ServerKernel.Blowfish = data["Blowfish"]["Key"];
+
+                if (float.TryParse(data["Rates"]["EXP_RATE"], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float expRate) && expRate > 0)
+                    ServerKernel.ExpRate = expRate;
+                if (float.TryParse(data["Rates"]["DROP_RATE"], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float dropRate) && dropRate > 0)
+                    ServerKernel.DropRate = dropRate;
+                if (float.TryParse(data["Rates"]["MONEY_RATE"], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float moneyRate) && moneyRate > 0)
+                    ServerKernel.MoneyRate = moneyRate;
+                if (float.TryParse(data["Rates"]["CP_RATE"], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float cpRate) && cpRate > 0)
+                    ServerKernel.CpRate = cpRate;
+                if (uint.TryParse(data["Rates"]["START_MONEY"], out uint startMoney))
+                    ServerKernel.StartMoney = startMoney;
+                if (uint.TryParse(data["Rates"]["START_EMONEY"], out uint startEmoney))
+                    ServerKernel.StartEmoney = startEmoney;
+                if (uint.TryParse(data["Rates"]["START_BOUND_EMONEY"], out uint startBound))
+                    ServerKernel.StartBoundEmoney = startBound;
             }
 
             ServerKernel.Log.SaveLog("Initializing blowfish", true);

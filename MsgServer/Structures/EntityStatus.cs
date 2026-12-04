@@ -556,14 +556,16 @@ namespace MsgServer.Structures
         /// <returns></returns>
         public static int InvertFlag(ulong flag, bool b64 = false)
         {
-            var inv = flag >> 0;
-            int ret = -1;
-            for (int i = 0; inv > 1; i++)
+            if (flag == 0)
+                return 0;
+
+            int bit = 1;
+            while ((flag & 1UL) == 0)
             {
-                inv = flag >> i;
-                ret++;
+                flag >>= 1;
+                bit++;
             }
-            return !b64 ? (int)ret : (int)(ret + 64);
+            return b64 ? bit + 64 : bit;
         }
 
         public void SendAllStatus()

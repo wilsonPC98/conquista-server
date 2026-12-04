@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Conquista 5517 - Panel Local de Administración</title>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --border: #334155; --text: #f8fafc; --muted: #94a3b8; --accent: #f59e0b; --ok: #22c55e; --bad: #ef4444; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; }
+    .wrap { max-width: 1100px; margin: 0 auto; display: grid; gap: 20px; }
+    h1 { margin: 0; font-size: 1.5rem; color: var(--accent); }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 18px; }
+    .status-row { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
+    .badge { padding: 6px 12px; border-radius: 999px; font-size: 0.85rem; font-weight: 600; background: #0f172a; border: 1px solid var(--border); }
+    .ok { color: var(--ok); border-color: var(--ok); }
+    .bad { color: var(--bad); border-color: var(--bad); }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; align-items: end; }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+    input, select { width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border); background: #0f172a; color: var(--text); }
+    button { padding: 9px 14px; border: none; border-radius: 6px; background: var(--accent); color: #0f172a; font-weight: 700; cursor: pointer; }
+    button.sec { background: #334155; color: var(--text); }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .msg { margin-top: 10px; font-size: 0.9rem; }
+    .small-input { width: 80px; padding: 4px 6px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Conquista 2.0 (Parche 5517) — Panel Local</h1>
+      <p style="color:var(--muted); margin:6px 0 12px;">Registro con hash Whirlpool y gestión rápida de cuentas/GM.</p>
+      <div class="status-row" id="statusRow">
+        <span class="badge">Comprobando servicios...</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-top:0; font-size:1.1rem;">Crear nueva cuenta</h2>
+      <form id="createForm" class="form-grid">
+        <div><label>Usuario</label><input id="newUser" required minlength="3" maxlength="20" placeholder="ej. wilson" /></div>
+        <div><label>Contraseña</label><input id="newPass" type="password" required minlength="4" maxlength="32" /></div>
+        <div>
+          <label>Rol</label>
+          <select id="newType">
+            <option value="2">Jugador Normal (2)</option>
+            <option value="4">GM (4)</option>
+            <option value="5">PM / Admin (5)</option>
+          </select>
+        </div>
+        <div>
+          <label>VIP (0-6)</label>
+          <input id="newVip" type="number" min="0" max="6" value="0" />
+        </div>
+        <div><button type="submit">Registrar cuenta</button></div>
+      </form>
+      <div id="createMsg" class="msg"></div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+        <h2 style="margin:0; font-size:1.1rem;">Cuentas y Personajes</h2>
+        <div style="display:flex; gap:8px;">
+          <input id="searchBox" placeholder="Buscar cuenta o personaje..." style="width:220px;" />
+          <button class="sec" onclick="loadAccounts()">Buscar / Recargar</button>
+        </div>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th><th>Cuenta</th><th>Rol</th><th>VIP</th><th>Bloq</th>
+              <th>Personaje</th><th>Niv</th><th>Plata</th><th>CPs</th><th>CPs Lig</th><th>PK</th><th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="accBody"></tbody>
+        </table>
+      </div>
+      <div id="tableMsg" class="msg"></div>
+    </div>
+  </div>
+
+  <script>
+    async function loadStatus() {
+      try {
+        const r = await fetch('/api/status');
+        const s = await r.json();
+        document.getElementById('statusRow').innerHTML = `
+          <span class="badge ${s.mariadb ? 'ok' : 'bad'}">MariaDB (${s.dbPort}): ${s.mariadb ? 'Activo' : 'Detenido'}</span>
+          <span class="badge ${s.loginServer ? 'ok' : 'bad'}">LoginServer (9958): ${s.loginServer ? 'Activo' : 'Detenido'}</span>
+          <span class="badge ${s.msgServer ? 'ok' : 'bad'}">MsgServer (5816): ${s.msgServer ? 'Activo' : 'Detenido'}</span>
+          <button class="sec" onclick="loadStatus()">Actualizar estado</button>`;
+      } catch {}
+    }
+
+    async function loadAccounts() {
+      const q = encodeURIComponent(document.getElementById('searchBox').value || '');
+      const r = await fetch('/api/accounts?q=' + q);
+      const data = await r.json();
+      const tb = document.getElementById('accBody');
+      tb.innerHTML = '';
+      for (const row of data) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${row.id}</td>
+          <td><b>${row.name}</b></td>
+          <td>
+            <select id="type-${row.id}" class="small-input">
+              <option value="2" ${row.type===2?'selected':''}>Normal</option>
+              <option value="4" ${row.type===4?'selected':''}>GM</option>
+              <option value="5" ${row.type===5?'selected':''}>PM</option>
+            </select>
+          </td>
+          <td><input id="vip-${row.id}" type="number" min="0" max="6" value="${row.vip}" class="small-input" style="width:55px;" /></td>
+          <td><input id="lock-${row.id}" type="checkbox" ${row.locked?'checked':''} /></td>
+          <td>${row.charName ?? '<span style="color:var(--muted)">Sin personaje</span>'}</td>
+          <td>${row.charId ? `<input id="lev-${row.charId}" type="number" min="1" max="140" value="${row.level}" class="small-input" style="width:60px;" />` : '-'}</td>
+          <td>${row.charId ? `<input id="mon-${row.charId}" type="number" value="${row.money}" class="small-input" />` : '-'}</td>
+          <td>${row.charId ? `<input id="emo-${row.charId}" type="number" value="${row.emoney}" class="small-input" />` : '-'}</td>
+          <td>${row.charId ? `<input id="bemo-${row.charId}" type="number" value="${row.boundEmoney}" class="small-input" />` : '-'}</td>
+          <td>${row.charId ? `<input id="pk-${row.charId}" type="number" value="${row.pk}" class="small-input" style="width:60px;" />` : '-'}</td>
+          <td style="white-space:nowrap;">
+            <button class="sec" onclick="saveAccount(${row.id})">Guardar Cta</button>
+            ${row.charId ? `<button onclick="saveChar(${row.charId})">Guardar PJ</button>` : ''}
+          </td>`;
+        tb.appendChild(tr);
+      }
+    }
+
+    async function saveAccount(id) {
+      const body = {
+        type: parseInt(document.getElementById('type-' + id).value),
+        vip: parseInt(document.getElementById('vip-' + id).value),
+        locked: document.getElementById('lock-' + id).checked,
+        newPassword: null
+      };
+      const r = await fetch(`/api/accounts/${id}/update`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+      const res = await r.json();
+      document.getElementById('tableMsg').textContent = res.message || res.error;
+    }
+
+    async function saveChar(charId) {
+      const body = {
+        level: parseInt(document.getElementById('lev-' + charId).value),
+        money: parseInt(document.getElementById('mon-' + charId).value),
+        emoney: parseInt(document.getElementById('emo-' + charId).value),
+        boundEmoney: parseInt(document.getElementById('bemo-' + charId).value),
+        pk: parseInt(document.getElementById('pk-' + charId).value)
+      };
+      const r = await fetch(`/api/characters/${charId}/update`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+      const res = await r.json();
+      document.getElementById('tableMsg').textContent = res.message || res.error;
+    }
+
+    document.getElementById('createForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById('createMsg');
+      const body = {
+        username: document.getElementById('newUser').value,
+        password: document.getElementById('newPass').value,
+        type: parseInt(document.getElementById('newType').value),
+        vip: parseInt(document.getElementById('newVip').value)
+      };
+      const r = await fetch('/api/accounts', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+      const res = await r.json();
+      if (r.ok) {
+        msg.style.color = 'var(--ok)';
+        msg.textContent = res.message;
+        e.target.reset();
+        loadAccounts();
+      } else {
+        msg.style.color = 'var(--bad)';
+        msg.textContent = res.error;
+      }
+    });
+
+    loadStatus();
+    loadAccounts();
+  </script>
+</body>
+</html>

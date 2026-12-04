@@ -1,0 +1,54 @@
+{
+  "Servers": [
+    {
+      "ServerName": "Conquista",
+      "ServerVersion": 5517,
+      "LoginHost": "127.0.0.1",
+      "GameHost": "127.0.0.1",
+      "LoginPort": 9958,
+      "GamePort": 5816,
+      "ExecutableName": "Conquer.exe",
+      "EnableHostName": false,
+      "UseDirectX9": false,
+      "Hostname": "",
+      "ServerNameMemoryAddress": "",
+      "ServerIcon": "",
+      "Group": {
+        "GroupName": "Conquista",
+        "GroupIcon": ""
+      }
+    }
+  ],
+  "DefaultServer": {
+    "ServerName": "Conquista",
+    "ServerVersion": 5517,
+    "LoginHost": "127.0.0.1",
+    "GameHost": "127.0.0.1",
+    "LoginPort": 9958,
+    "GamePort": 5816,
+    "ExecutableName": "Conquer.exe",
+    "EnableHostName": false,
+    "UseDirectX9": false,
+    "Hostname": "",
+    "ServerNameMemoryAddress": "",
+    "ServerIcon": "",
+    "Group": {
+      "GroupName": "Conquista",
+      "GroupIcon": ""
+    }
+  },
+  "DebugMode": false,
+  "CloseOnFinish": true,
+  "HighResolution": false,
+  "FHDResolution": false,
+  "FullScreen": false,
+  "ServernameChange": true,
+  "DisableAutoFixFlash": false,
+  "Title": "Conquista 2.0 (5517)",
+  "Description": "Servidor privado local de Conquista Online v5517",
+  "Lang": "es",
+  "LicenseKey": "",
+  "DisableScreenChanges": false,
+  "UseCustomDLLs": false,
+  "FPSUnlock": false
+}

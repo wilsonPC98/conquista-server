@@ -811,7 +811,7 @@ namespace MsgServer.Structures.Entities
             {
                 int dwMoneyMin = (int)(m_dbMonster.DropMoney * 0.1f);
                 int dwMoneyMax = (int)(m_dbMonster.DropMoney * 0.3f);
-                uint dwMoney = (uint)(dwMoneyMin + Calculations.Random.Next(dwMoneyMax - dwMoneyMin) + 1);
+                uint dwMoney = (uint)((dwMoneyMin + Calculations.Random.Next(Math.Max(1, dwMoneyMax - dwMoneyMin)) + 1) * ServerKernel.MoneyRate);
 
                 int nHeapNum = 1 + Calculations.Random.Next(3);
                 uint dwMoneyAve = (uint)(dwMoney / nHeapNum);
@@ -843,8 +843,8 @@ namespace MsgServer.Structures.Entities
 
             int nRate = Calculations.Random.Next(1000);
 
-            float dropRate = 1.00f;
-            float dropRateDB = .10f;
+            float dropRate = 1.00f * ServerKernel.CpRate;
+            float dropRateDB = .10f * ServerKernel.DropRate;
             if (Calculations.ChanceCalc(dropRateDB))
             {
                 DropItem(SpecialItem.TYPE_DRAGONBALL, idMapItemOwner, 0, 0, 0, 0);
@@ -944,7 +944,7 @@ namespace MsgServer.Structures.Entities
             if (Calculations.ChanceCalc(0.005f)) // BombScroll
                 DropItem(1060100, idMapItemOwner, 0, 0, 0, 0);
 
-            if (Calculations.ChanceCalc(0.8f))
+            if (Calculations.ChanceCalc(0.8f * ServerKernel.DropRate))
                 DropItem(SpecialItem.TYPE_METEOR, idMapItemOwner, 0, 0, 0, 0); // meteor
 
             if (Calculations.ChanceCalc(.1f)) // DiligenceBook

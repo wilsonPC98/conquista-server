@@ -183,7 +183,7 @@ namespace MsgServer.Network.GameServer.Handlers
                             return;
                     }
 
-                    uint money = 100000, emoney = 25;
+                    uint money = ServerKernel.StartMoney, emoney = ServerKernel.StartEmoney;
 
                     ushort startLife = (ushort) (((points.Agility + points.Strength + points.Spirit)*3) + points.Vitality*24);
 
@@ -201,7 +201,7 @@ namespace MsgServer.Network.GameServer.Handlers
                         Spirit = points.Spirit,
                         AutoAllot = 1,
                         AutoExercise = 0,
-                        BoundEmoney = 4300,
+                        BoundEmoney = ServerKernel.StartBoundEmoney,
                         Business = 255,
                         CoinMoney = 0,
                         CurrentLayout = 0,

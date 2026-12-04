@@ -9,27 +9,33 @@ Emulador de servidor privado para **Conquista Online (parche 5517)** basado en *
 ## Requisitos instalados en este equipo
 - **.NET 8 SDK** (`%LOCALAPPDATA%\Microsoft\dotnet\dotnet.exe`)
 - **MariaDB 10.11 portátil** (`C:\Users\elmae\tools\mariadb`) con bases de datos `accountzf` y `zf` ya importadas.
+- **ConquerLoader v1.0.1.0** (`..\conquer-loader\release\ConquerLoader.exe`) listo para enlazar al cliente 5517.
 
-## Estructura añadida para desarrollo local
-- `Config/LoginServer/Login.cfg` y `Config/MsgServer/{Login.cfg, Shell.ini}`: configuración lista para `127.0.0.1` (puerto MariaDB `3306`, usuario `root`, contraseña `conquista123`).
-- `scripts/init-db.ps1`: inicializa MariaDB e importa `Database/accountzf.sql`, `Database/zf.sql`, `Database/fix_cq_levexp.sql` y `Database/cq_action_mod.sql`.
-- `scripts/prepare-runtime.ps1`: copia los `.cfg`, `.ini`, `GameMap.dat`, `ini/` y `Maps/` a las carpetas compiladas (`bin/Debug/net8.0`).
-- `scripts/start-servers.ps1`: inicia MariaDB (si no está activa), `LoginServer.exe` y `MsgServer.exe`.
-- `scripts/test-smoke.ps1`: prueba automatizada de arranque y verificación de puertos (`9958`, `9865`, `5816`).
+## Perfil equilibrado configurable (`Config/MsgServer/Shell.ini`)
+Bajo la sección `[Rates]` puedes ajustar sin recompilar:
+- `EXP_RATE=5` (experiencia x5)
+- `DROP_RATE=2` (probabilidad de drop de Meteors / DragonBalls x2)
+- `MONEY_RATE=3` (oro de monstruos x3)
+- `CP_RATE=1` (CPs de monstruos x1)
+- `START_MONEY=100000`, `START_EMONEY=25`, `START_BOUND_EMONEY=4300`
 
-## Cómo compilar y arrancar
+## Panel Local de Administración y Registro Whirlpool (`Tools/AdminPanel`)
+Permite crear cuentas con hash **Whirlpool**, asignar rol (`Normal`, `GM`, `PM`), ajustar nivel/oro/CPs/VIP y monitorear puertos en `http://127.0.0.1:5050`:
+```powershell
+.\scripts\start-admin.ps1
+```
+
+## Cómo compilar, arrancar y enlazar el cliente
 1. Compilar:
    ```powershell
    & "$env:LOCALAPPDATA\Microsoft\dotnet\dotnet.exe" build FoxConquer5517.sln
    ```
-2. Iniciar servidores en local:
+2. Iniciar servidores en local (`MariaDB`, `LoginServer` en `9958`, `MsgServer` en `5816`):
    ```powershell
    .\scripts\start-servers.ps1
    ```
-3. Puertos activos:
-   - `LoginServer`: `9958` (clientes) y `9865` (enlace interno con `MsgServer`)
-   - `MsgServer`: `5816` (mundo del juego)
-   - `MariaDB`: `3306`
-
-## Cliente necesario para probar
-Para entrar al juego necesitarás un cliente de **Conquista Online parche 5517** junto con un loader (por ejemplo `ConquerLoader`) apuntando a `127.0.0.1:9958` y servidor llamado `Conquista`.
+3. Cuando descargues el cliente limpio de **Conquista Online parche 5517**, enlaza el loader automáticamente:
+   ```powershell
+   .\scripts\setup-client-loader.ps1 -ClientPath "C:\Ruta\De\Tu\Cliente5517"
+   ```
+   Luego abre `ConquerLoader.exe` dentro de esa carpeta y elige el servidor `Conquista`.

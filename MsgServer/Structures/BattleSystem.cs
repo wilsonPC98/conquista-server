@@ -1046,7 +1046,7 @@ namespace MsgServer.Structures
 
             int nExp = nDamage;
 
-            int nNameType = NAME_WHITE;
+            int nNameType = GetNameType(nAtkLev, nDefLev);
             int nDeltaLev = nAtkLev - nDefLev;
             if (nNameType == NAME_GREEN)
             {

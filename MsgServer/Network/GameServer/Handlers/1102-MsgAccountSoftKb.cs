@@ -29,21 +29,38 @@ namespace MsgServer.Network.GameServer.Handlers
             }
             if (IsSashItem)
             {
-                uint dwWarehouse = (uint)ItemPosition.SASH_S;
+                uint legacyPos = (uint)ItemPosition.SASH_S;
                 if (Item.Type == 1100006)
                 {
-                    dwWarehouse = (uint)ItemPosition.SASH_M;
-                } else if (Item.Type == 1100009)
-                {
-                    dwWarehouse = (uint)ItemPosition.SASH_L;
+                    legacyPos = (uint)ItemPosition.SASH_M;
                 }
+                else if (Item.Type == 1100009)
+                {
+                    legacyPos = (uint)ItemPosition.SASH_L;
+                }
+
+                // Key each sash warehouse by the specific sash item's Identity so multiple sashes keep separate inventories.
+                uint dwWarehouse = pMsg.Identity;
                 Warehouse wh = null;
                 if (!pUser.Warehouses.ContainsKey(dwWarehouse))
                 {
-                    wh = new Warehouse(pUser, dwWarehouse)
+                    wh = new Warehouse(pUser, legacyPos)
                     {
                         IsSash = pMsg.Identity
                     };
+
+                    // Migrate any legacy items saved without OwnerId into the first opened sash of matching size.
+                    if (pUser.Warehouses.TryGetValue(legacyPos, out var legacyWh) && legacyWh.Items.Count > 0)
+                    {
+                        foreach (var legacyItem in legacyWh.Items.Values)
+                        {
+                            legacyItem.OwnerIdentity = pMsg.Identity;
+                            legacyItem.Save();
+                            wh.Items[legacyItem.Identity] = legacyItem;
+                        }
+                        legacyWh.Items.Clear();
+                    }
+
                     pUser.Warehouses.Add(dwWarehouse, wh);
                 }
                 wh = pUser.Warehouses[dwWarehouse];
@@ -65,8 +82,7 @@ namespace MsgServer.Network.GameServer.Handlers
                             if (!pUser.Inventory.Items.TryGetValue(idItem, out item))
                                 return; // item doesnt exist
                             if (!pUser.Inventory.Remove(item.Identity, ItemRemovalType.TAKE_OUT_FROM_INVENTORY_ONLY)) return;
-                            wh.Add(item, true);
-                            wh.SendAll(); // Send all for refresh
+                            wh.Add(item, false);
                         }
                         else
                         {

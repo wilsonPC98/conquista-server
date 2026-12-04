@@ -48,25 +48,24 @@ namespace MsgServer.Structures.Items
             if (!loading)
             {
                 item.Position = (ItemPosition)Identity;
-                if (IsSash != 0) {
+                if (IsSash != 0)
+                {
+                    item.OwnerIdentity = IsSash;
                     Item SashItem = m_pOwner.Inventory.GetByID(IsSash);
-                    switch (SashItem.Type)
+                    if (SashItem != null)
                     {
-                        case 1100003:
-                            {
+                        switch (SashItem.Type)
+                        {
+                            case 1100003:
                                 item.Position = ItemPosition.SASH_S;
                                 break;
-                            }
-                        case 1100006:
-                            {
+                            case 1100006:
                                 item.Position = ItemPosition.SASH_M;
                                 break;
-                            }
-                        case 1100009:
-                            {
+                            case 1100009:
                                 item.Position = ItemPosition.SASH_L;
                                 break;
-                            }
+                        }
                     }
                 }
                 item.Save();
@@ -80,7 +79,10 @@ namespace MsgServer.Structures.Items
         {
             if (!Items.ContainsKey(idItem))
                 return false;
-            m_pOwner.Inventory.Add(Items[idItem]);
+            Item item = Items[idItem];
+            if (IsSash != 0)
+                item.OwnerIdentity = 0;
+            m_pOwner.Inventory.Add(item);
             Items.Remove(idItem);
             return true;
         }

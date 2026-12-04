@@ -562,37 +562,45 @@ namespace MsgServer.Structures.Entities
 
                 if (!LoginComplete) return;
 
-                if (value > 99)
-                {
-                    if (Status.GetObjByIndex(FlagInt.BLACK_NAME) == null)
-                    {
-                        if (Status.GetObjByIndex(FlagInt.RED_NAME) != null)
-                            Status.DelObj(FlagInt.RED_NAME);
-
-                        var pStatus = new StatusOnce(this);
-                        pStatus.Create(this, FlagInt.BLACK_NAME, 0, int.MaxValue / 1000, 0);
-                        Status.AddObj(pStatus);
-                    }
-                }
-                else if (value > 29)
-                {
-                    if (value < 100 && Status.GetObjByIndex(FlagInt.BLACK_NAME) != null)
-                        Status.DelObj(FlagInt.BLACK_NAME);
-                    if (Status.GetObjByIndex(FlagInt.RED_NAME) == null)
-                    {
-                        var pStatus = new StatusOnce(this);
-                        pStatus.Create(this, FlagInt.RED_NAME, 0, int.MaxValue / 1000, 0);
-                        Status.AddObj(pStatus);
-                    }
-                }
-                else
-                {
-                    if (value < 100 && Status.GetObjByIndex(FlagInt.BLACK_NAME) != null)
-                        Status.DelObj(FlagInt.BLACK_NAME);
-                    if (value < 30 && Status.GetObjByIndex(FlagInt.RED_NAME) != null)
-                        Status.DelObj(FlagInt.RED_NAME);
-                }
+                SyncPkNameStatus();
                 Save();
+            }
+        }
+
+        public void SyncPkNameStatus()
+        {
+            if (!LoginComplete) return;
+
+            ushort value = m_dbUser.PkPoints;
+            if (value > 99)
+            {
+                if (Status.GetObjByIndex(FlagInt.RED_NAME) != null)
+                    Status.DelObj(FlagInt.RED_NAME);
+
+                if (Status.GetObjByIndex(FlagInt.BLACK_NAME) == null)
+                {
+                    var pStatus = new StatusOnce(this);
+                    pStatus.Create(this, FlagInt.BLACK_NAME, 0, int.MaxValue / 1000, 0);
+                    Status.AddObj(pStatus);
+                }
+            }
+            else if (value > 29)
+            {
+                if (Status.GetObjByIndex(FlagInt.BLACK_NAME) != null)
+                    Status.DelObj(FlagInt.BLACK_NAME);
+                if (Status.GetObjByIndex(FlagInt.RED_NAME) == null)
+                {
+                    var pStatus = new StatusOnce(this);
+                    pStatus.Create(this, FlagInt.RED_NAME, 0, int.MaxValue / 1000, 0);
+                    Status.AddObj(pStatus);
+                }
+            }
+            else
+            {
+                if (Status.GetObjByIndex(FlagInt.BLACK_NAME) != null)
+                    Status.DelObj(FlagInt.BLACK_NAME);
+                if (Status.GetObjByIndex(FlagInt.RED_NAME) != null)
+                    Status.DelObj(FlagInt.RED_NAME);
             }
         }
 
@@ -3118,7 +3126,7 @@ namespace MsgServer.Structures.Entities
             if (Metempsychosis == 2)
                 nExp /= 3;
 
-            float mult = 1f;
+            float mult = ServerKernel.ExpRate;
             if (IsBlessed)
                 mult += .3f;
 

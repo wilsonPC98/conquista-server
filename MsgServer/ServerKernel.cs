@@ -33,6 +33,13 @@ namespace MsgServer
     {
         // server attribute
         public static byte MAX_UPLEVEL = 140;
+        public static float ExpRate = 5f;
+        public static float DropRate = 2f;
+        public static float MoneyRate = 3f;
+        public static float CpRate = 1f;
+        public static uint StartMoney = 100000;
+        public static uint StartEmoney = 25;
+        public static uint StartBoundEmoney = 4300;
 
         public static LoginClient LoginServer;
 

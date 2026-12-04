@@ -168,9 +168,17 @@ namespace MsgServer.Network.GameServer.Handlers
                             {
                                 try
                                 {
-                                    if (!pClient.Character.Warehouses[item.Position].Items.ContainsKey(item0.Identity))
+                                    uint warehouseKey = item.OwnerId > 0 ? item.OwnerId : item.Position;
+                                    if (!pClient.Character.Warehouses.ContainsKey(warehouseKey))
                                     {
-                                        pClient.Character.Warehouses[item.Position].Add(item0, true);
+                                        pClient.Character.Warehouses.Add(warehouseKey, new Warehouse(pClient.Character, item.Position)
+                                        {
+                                            IsSash = item.OwnerId
+                                        });
+                                    }
+                                    if (!pClient.Character.Warehouses[warehouseKey].Items.ContainsKey(item0.Identity))
+                                    {
+                                        pClient.Character.Warehouses[warehouseKey].Add(item0, true);
                                     }
                                 }
                                 catch (Exception ex)
@@ -1069,6 +1077,7 @@ namespace MsgServer.Network.GameServer.Handlers
                     }
 
                     pUser.LoginComplete = true;
+                    pUser.SyncPkNameStatus();
                     pUser.Send(pMsg);
                     break;
                 }
