@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -214,7 +214,7 @@ namespace ConquistaLauncher
 
             if (!File.Exists(exePath))
             {
-                string err = "No se encontró el ejecutable del cliente: " + exePath;
+                string err = "No se encontrÃ³ el ejecutable del cliente: " + exePath;
                 appendLog("ERROR: " + err);
                 if (interactiveDialog)
                     MessageBox.Show(err, "Conquista Launcher", MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -241,7 +241,7 @@ namespace ConquistaLauncher
                     out pi))
             {
                 int winErr = Marshal.GetLastWin32Error();
-                string err = "CreateProcessW falló con error Win32 " + winErr;
+                string err = "CreateProcessW fallÃ³ con error Win32 " + winErr;
                 appendLog("ERROR: " + err);
                 if (interactiveDialog)
                     MessageBox.Show(err, "Conquista Launcher", MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -257,7 +257,7 @@ namespace ConquistaLauncher
             {
                 var ctx = new CONTEXT { ContextFlags = CONTEXT_FULL_X86 };
                 if (!GetThreadContext(pi.hThread, ref ctx))
-                    throw new InvalidOperationException("GetThreadContext inicial falló: " + Marshal.GetLastWin32Error());
+                    throw new InvalidOperationException("GetThreadContext inicial fallÃ³: " + Marshal.GetLastWin32Error());
 
                 // On 32-bit Windows CREATE_SUSPENDED, Eax holds the image EntryPoint VA while
                 // Eip starts at ntdll!RtlUserThreadStart. Parking an EB FE loop at EntryPoint
@@ -269,21 +269,21 @@ namespace ConquistaLauncher
 
                 int bytesRead;
                 if (!ReadProcessMemory(pi.hProcess, entryAddress, originalBytes, 2, out bytesRead) || bytesRead != 2)
-                    throw new InvalidOperationException("ReadProcessMemory en EntryPoint falló: " + Marshal.GetLastWin32Error());
+                    throw new InvalidOperationException("ReadProcessMemory en EntryPoint fallÃ³: " + Marshal.GetLastWin32Error());
 
                 if (!VirtualProtectEx(pi.hProcess, entryAddress, 2, PAGE_EXECUTE_READWRITE, out oldProtect))
-                    throw new InvalidOperationException("VirtualProtectEx falló: " + Marshal.GetLastWin32Error());
+                    throw new InvalidOperationException("VirtualProtectEx fallÃ³: " + Marshal.GetLastWin32Error());
 
                 byte[] infiniteLoop = new byte[] { 0xEB, 0xFE };
                 int bytesWritten;
                 if (!WriteProcessMemory(pi.hProcess, entryAddress, infiniteLoop, 2, out bytesWritten) || bytesWritten != 2)
-                    throw new InvalidOperationException("WriteProcessMemory(EB FE) falló: " + Marshal.GetLastWin32Error());
+                    throw new InvalidOperationException("WriteProcessMemory(EB FE) fallÃ³: " + Marshal.GetLastWin32Error());
 
                 FlushInstructionCache(pi.hProcess, entryAddress, 2);
                 parked = true;
 
                 if (ResumeThread(pi.hThread) < 0)
-                    throw new InvalidOperationException("ResumeThread(init) falló: " + Marshal.GetLastWin32Error());
+                    throw new InvalidOperationException("ResumeThread(init) fallÃ³: " + Marshal.GetLastWin32Error());
 
                 var sw = Stopwatch.StartNew();
                 bool reachedEntry = false;
@@ -291,13 +291,13 @@ namespace ConquistaLauncher
                 {
                     Thread.Sleep(5);
                     if (SuspendThread(pi.hThread) < 0)
-                        throw new InvalidOperationException("SuspendThread(poll) falló: " + Marshal.GetLastWin32Error());
+                        throw new InvalidOperationException("SuspendThread(poll) fallÃ³: " + Marshal.GetLastWin32Error());
 
                     ctx.ContextFlags = CONTEXT_FULL_X86;
                     if (!GetThreadContext(pi.hThread, ref ctx))
                     {
                         ResumeThread(pi.hThread);
-                        throw new InvalidOperationException("GetThreadContext(poll) falló: " + Marshal.GetLastWin32Error());
+                        throw new InvalidOperationException("GetThreadContext(poll) fallÃ³: " + Marshal.GetLastWin32Error());
                     }
 
                     if (ctx.Eip == unchecked((uint)entryAddress.ToInt32()))
@@ -310,7 +310,7 @@ namespace ConquistaLauncher
                 }
 
                 if (!reachedEntry)
-                    throw new TimeoutException("Conquer.exe no alcanzó el EntryPoint antes de 10s (último EIP=0x" + ctx.Eip.ToString("X8") + ").");
+                    throw new TimeoutException("Conquer.exe no alcanzÃ³ el EntryPoint antes de 10s (Ãºltimo EIP=0x" + ctx.Eip.ToString("X8") + ").");
 
                 appendLog(string.Format("Parked safely at EntryPoint 0x{0:X8} in {1} ms.", ctx.Eip, sw.ElapsedMilliseconds));
 
@@ -334,9 +334,11 @@ namespace ConquistaLauncher
                         injected.Add(spec.Name);
                 }
 
+                PatchLocalhostChecks(pi.hProcess, appendLog);
+
                 // Restore EntryPoint bytes before resuming main thread.
                 if (!WriteProcessMemory(pi.hProcess, entryAddress, originalBytes, 2, out bytesWritten) || bytesWritten != 2)
-                    throw new InvalidOperationException("Restaurar bytes de EntryPoint falló: " + Marshal.GetLastWin32Error());
+                    throw new InvalidOperationException("Restaurar bytes de EntryPoint fallÃ³: " + Marshal.GetLastWin32Error());
 
                 uint ignored;
                 VirtualProtectEx(pi.hProcess, entryAddress, 2, oldProtect, out ignored);
@@ -344,16 +346,23 @@ namespace ConquistaLauncher
                 parked = false;
 
                 if (ResumeThread(pi.hThread) < 0)
-                    throw new InvalidOperationException("ResumeThread(final) falló: " + Marshal.GetLastWin32Error());
+                    throw new InvalidOperationException("ResumeThread(final) fallÃ³: " + Marshal.GetLastWin32Error());
 
                 appendLog("Resumed Conquer.exe cleanly. Injected DLLs: " + string.Join(", ", injected.ToArray()));
                 if (interactiveDialog)
                 {
                     var runSw = Stopwatch.StartNew();
+                    bool flashPatched = false;
+                    while (!flashPatched && WaitForSingleObject(pi.hProcess, 200) == 0x00000102)
+                    {
+                        flashPatched = FlashPatcher.TryPatch(pi.hProcess, appendLog);
+                    }
                     WaitForSingleObject(pi.hProcess, INFINITE);
                     uint procExit = 0;
                     GetExitCodeProcess(pi.hProcess, out procExit);
                     appendLog(string.Format("Conquer.exe exited with code 0x{0:X8} after {1} ms.", procExit, runSw.ElapsedMilliseconds));
+                    if (procExit != 0)
+                        LogLatestClientDebug(Path.GetDirectoryName(exePath), appendLog);
                 }
                 return 0;
             }
@@ -375,28 +384,109 @@ namespace ConquistaLauncher
             }
         }
 
+        private static class FlashPatcher
+        {
+            [DllImport("psapi.dll", SetLastError = true)]
+            private static extern bool EnumProcessModulesEx(IntPtr hProcess, [Out] IntPtr[] lphModule, uint cb, out uint lpcbNeeded, uint dwFilterFlag);
+
+            [DllImport("psapi.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+            private static extern uint GetModuleBaseNameW(IntPtr hProcess, IntPtr hModule, StringBuilder lpBaseName, uint nSize);
+
+            [DllImport("kernel32.dll", SetLastError = true)]
+            private static extern bool ReadProcessMemory(IntPtr hProcess, IntPtr lpBaseAddress, byte[] lpBuffer, int dwSize, out int lpNumberOfBytesRead);
+
+            [DllImport("kernel32.dll", SetLastError = true)]
+            private static extern bool WriteProcessMemory(IntPtr hProcess, IntPtr lpBaseAddress, byte[] lpBuffer, int nSize, out int lpNumberOfBytesWritten);
+
+            [DllImport("kernel32.dll", SetLastError = true)]
+            private static extern bool VirtualProtectEx(IntPtr hProcess, IntPtr lpAddress, uint dwSize, uint flNewProtect, out uint lpflOldProtect);
+
+            [DllImport("kernel32.dll", SetLastError = true)]
+            private static extern bool FlushInstructionCache(IntPtr hProcess, IntPtr lpBaseAddress, uint dwSize);
+
+            private static IntPtr ToPtr(long addr)
+            {
+                return IntPtr.Size == 8 ? new IntPtr(addr) : new IntPtr(unchecked((int)addr));
+            }
+
+            public static bool TryPatch(IntPtr hProcess, Action<string> log)
+            {
+                IntPtr[] mods = new IntPtr[512];
+                uint needed = 0;
+                if (!EnumProcessModulesEx(hProcess, mods, (uint)(mods.Length * IntPtr.Size), out needed, 0x03))
+                    return false;
+
+                int count = (int)(needed / (uint)IntPtr.Size);
+                if (count > mods.Length) count = mods.Length;
+
+                long flashBase = 0;
+                for (int i = 0; i < count; i++)
+                {
+                    StringBuilder sb = new StringBuilder(260);
+                    if (GetModuleBaseNameW(hProcess, mods[i], sb, (uint)sb.Capacity) > 0 &&
+                        string.Equals(sb.ToString(), "Flash.ocx", StringComparison.OrdinalIgnoreCase))
+                    {
+                        flashBase = mods[i].ToInt64();
+                        break;
+                    }
+                }
+                if (flashBase == 0) return false;
+
+                byte[] buf = new byte[0x50];
+                int rd = 0;
+                IntPtr addr = ToPtr(flashBase + 0x6060A);
+                if (!ReadProcessMemory(hProcess, addr, buf, buf.Length, out rd) || rd < 0x40)
+                    return false;
+
+                if (buf[6] == 0xEB && buf[0x2E] == 0x90 && buf[0x2F] == 0x90 && buf[0x3E] == 0xEB)
+                    return true;
+
+                if (buf[6] == 0x74 && buf[7] == 0x29 &&
+                    buf[0x2E] == 0x75 && buf[0x2F] == 0xD9 &&
+                    buf[0x3E] == 0x74 && buf[0x3F] == 0x1F)
+                {
+                    uint oldProt = 0;
+                    uint dummy = 0;
+                    int wr = 0;
+                    if (!VirtualProtectEx(hProcess, addr, 0x50, 0x40, out oldProt))
+                        return false;
+
+                    WriteProcessMemory(hProcess, ToPtr(flashBase + 0x60610), new byte[] { 0xEB }, 1, out wr);
+                    WriteProcessMemory(hProcess, ToPtr(flashBase + 0x60648), new byte[] { 0xEB }, 1, out wr);
+                    WriteProcessMemory(hProcess, ToPtr(flashBase + 0x60638), new byte[] { 0x90, 0x90 }, 2, out wr);
+                    VirtualProtectEx(hProcess, addr, 0x50, oldProt, out dummy);
+                    FlushInstructionCache(hProcess, addr, 0x50);
+                    log(string.Format("Patched Flash.ocx teardown hang at 0x{0:X8} (+0x60610/+0x60638/+0x60648)", flashBase));
+                    return true;
+                }
+
+                log(string.Format("Flash.ocx loaded at 0x{0:X8} with different signature; skipping patch.", flashBase));
+                return true;
+            }
+        }
+
         private static bool InjectDll(IntPtr hProcess, string dllPath, bool required, Action<string> log)
         {
             byte[] pathBytes = Encoding.ASCII.GetBytes(dllPath + "\0");
             IntPtr remoteMem = VirtualAllocEx(hProcess, IntPtr.Zero, (uint)pathBytes.Length, MEM_COMMIT_RESERVE, PAGE_READWRITE);
             if (remoteMem == IntPtr.Zero)
-                throw new InvalidOperationException("VirtualAllocEx falló para " + dllPath + ": " + Marshal.GetLastWin32Error());
+                throw new InvalidOperationException("VirtualAllocEx fallÃ³ para " + dllPath + ": " + Marshal.GetLastWin32Error());
 
             try
             {
                 int written;
                 if (!WriteProcessMemory(hProcess, remoteMem, pathBytes, pathBytes.Length, out written) || written != pathBytes.Length)
-                    throw new InvalidOperationException("WriteProcessMemory falló para " + dllPath + ": " + Marshal.GetLastWin32Error());
+                    throw new InvalidOperationException("WriteProcessMemory fallÃ³ para " + dllPath + ": " + Marshal.GetLastWin32Error());
 
                 IntPtr hKernel32 = GetModuleHandleA("kernel32.dll");
                 IntPtr loadLibraryAddr = GetProcAddress(hKernel32, "LoadLibraryA");
                 if (loadLibraryAddr == IntPtr.Zero)
-                    throw new InvalidOperationException("No se encontró kernel32!LoadLibraryA.");
+                    throw new InvalidOperationException("No se encontrÃ³ kernel32!LoadLibraryA.");
 
                 uint tid;
                 IntPtr hThread = CreateRemoteThread(hProcess, IntPtr.Zero, 0, loadLibraryAddr, remoteMem, 0, out tid);
                 if (hThread == IntPtr.Zero)
-                    throw new InvalidOperationException("CreateRemoteThread falló para " + dllPath + ": " + Marshal.GetLastWin32Error());
+                    throw new InvalidOperationException("CreateRemoteThread fallÃ³ para " + dllPath + ": " + Marshal.GetLastWin32Error());
 
                 try
                 {
@@ -408,7 +498,7 @@ namespace ConquistaLauncher
                     GetExitCodeThread(hThread, out moduleBase);
                     if (moduleBase == 0)
                     {
-                        string msg = "LoadLibraryA devolvió NULL para " + Path.GetFileName(dllPath);
+                        string msg = "LoadLibraryA devolviÃ³ NULL para " + Path.GetFileName(dllPath);
                         if (required)
                             throw new InvalidOperationException(msg);
 
@@ -429,5 +519,129 @@ namespace ConquistaLauncher
                 VirtualFreeEx(hProcess, remoteMem, 0, MEM_RELEASE);
             }
         }
+
+        private static void PatchLocalhostChecks(IntPtr hProcess, Action<string> log)
+        {
+            const uint textStart = 0x00401000;
+            const uint textEnd = 0x00844000;
+            const int chunkSize = 0x10000;
+            const int overlap = 64;
+
+            byte[] isLocalSig = new byte[]
+            {
+                0xFF, 0x74, 0x24, 0x04, 0xE8, 0x0D, 0xFF, 0xFF, 0xFF, 0x84, 0xC0, 0x59, 0x75, 0x11,
+                0xFF, 0x74, 0x24, 0x04, 0xE8, 0x35, 0xFF, 0xFF, 0xFF, 0x84, 0xC0, 0x59, 0x75, 0x03,
+                0x33, 0xC0, 0xC3, 0x6A, 0x01, 0x58, 0xC3
+            };
+
+            var connectPatched = new HashSet<uint>();
+            var isLocalPatched = new HashSet<uint>();
+
+            byte[] buf = new byte[chunkSize + overlap];
+            for (uint addr = textStart; addr < textEnd; addr += chunkSize)
+            {
+                int toRead = (int)Math.Min((uint)(chunkSize + overlap), textEnd - addr);
+                int bytesRead;
+                if (!ReadProcessMemory(hProcess, new IntPtr(unchecked((int)addr)), buf, toRead, out bytesRead) || bytesRead < 36)
+                    continue;
+
+                for (int i = 0; i <= bytesRead - 36; i++)
+                {
+                    if (MatchesAntiLoopback(buf, i))
+                    {
+                        uint patchVa = addr + (uint)(i + 16);
+                        if (!connectPatched.Contains(patchVa) && PatchRemoteBytes(hProcess, patchVa, new byte[] { 0xEB }))
+                        {
+                            connectPatched.Add(patchVa);
+                            log(string.Format("Patched anti-loopback check at 0x{0:X8} (75 -> EB)", patchVa));
+                        }
+                    }
+
+                    if (i <= bytesRead - isLocalSig.Length && MatchesExact(buf, i, isLocalSig))
+                    {
+                        uint fnVa = addr + (uint)i;
+                        if (!isLocalPatched.Contains(fnVa) && PatchRemoteBytes(hProcess, fnVa, new byte[] { 0x33, 0xC0, 0xC3 }))
+                        {
+                            isLocalPatched.Add(fnVa);
+                            log(string.Format("Patched IsLocalIP check at 0x{0:X8} (return 0)", fnVa));
+                        }
+                    }
+                }
+            }
+
+            if (connectPatched.Count == 0)
+                log("WARN: No anti-loopback signatures found in Conquer.exe .text.");
+            if (isLocalPatched.Count == 0)
+                log("WARN: IsLocalIP signature not found in Conquer.exe .text.");
+        }
+
+        private static bool MatchesAntiLoopback(byte[] buf, int i)
+        {
+            return buf[i] == 0x0F && buf[i + 1] == 0xB6 && buf[i + 2] == 0x85
+                && buf[i + 7] == 0x99 && buf[i + 8] == 0x6A && buf[i + 9] == 0x07
+                && buf[i + 10] == 0x59 && buf[i + 11] == 0xF7 && buf[i + 12] == 0xF9
+                && buf[i + 13] == 0x83 && buf[i + 14] == 0xFA && buf[i + 15] == 0x01
+                && buf[i + 16] == 0x75 && buf[i + 17] == 0x6A
+                && buf[i + 18] == 0x0F && buf[i + 19] == 0xB6 && buf[i + 20] == 0x85
+                && buf[i + 25] == 0x99 && buf[i + 26] == 0x6A && buf[i + 27] == 0x17
+                && buf[i + 28] == 0x59 && buf[i + 29] == 0xF7 && buf[i + 30] == 0xF9
+                && buf[i + 31] == 0x83 && buf[i + 32] == 0xFA && buf[i + 33] == 0x0C
+                && buf[i + 34] == 0x75 && buf[i + 35] == 0x58;
+        }
+
+        private static bool MatchesExact(byte[] buf, int offset, byte[] sig)
+        {
+            for (int j = 0; j < sig.Length; j++)
+            {
+                if (buf[offset + j] != sig[j])
+                    return false;
+            }
+            return true;
+        }
+
+        private static bool PatchRemoteBytes(IntPtr hProcess, uint va, byte[] bytes)
+        {
+            IntPtr target = new IntPtr(unchecked((int)va));
+            uint oldProt;
+            if (!VirtualProtectEx(hProcess, target, (uint)bytes.Length, PAGE_EXECUTE_READWRITE, out oldProt))
+                return false;
+
+            int written;
+            bool ok = WriteProcessMemory(hProcess, target, bytes, bytes.Length, out written) && written == bytes.Length;
+            uint ignored;
+            VirtualProtectEx(hProcess, target, (uint)bytes.Length, oldProt, out ignored);
+            FlushInstructionCache(hProcess, target, (uint)bytes.Length);
+            return ok;
+        }
+
+        private static void LogLatestClientDebug(string clientDir, Action<string> log)
+        {
+            try
+            {
+                string debugDir = Path.Combine(clientDir, "debug");
+                if (!Directory.Exists(debugDir))
+                    return;
+
+                FileInfo latest = null;
+                foreach (var fi in new DirectoryInfo(debugDir).GetFiles("*.log"))
+                {
+                    if (latest == null || fi.LastWriteTimeUtc > latest.LastWriteTimeUtc)
+                        latest = fi;
+                }
+
+                if (latest == null)
+                    return;
+
+                string[] lines = File.ReadAllLines(latest.FullName);
+                int start = Math.Max(0, lines.Length - 5);
+                for (int i = start; i < lines.Length; i++)
+                    log("debug(" + latest.Name + "): " + lines[i]);
+            }
+            catch (Exception ex)
+            {
+                log("WARN: No se pudo leer debug log: " + ex.Message);
+            }
+        }
     }
 }
+

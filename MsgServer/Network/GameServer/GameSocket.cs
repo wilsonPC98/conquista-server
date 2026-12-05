@@ -101,9 +101,30 @@ namespace MsgServer.Network.GameServer
                 // Get the packet handler from the packet processor:
                 PacketType type = (PacketType)BitConverter.ToUInt16(client.Packet, 2);
                 Action<Client, byte[]> action = _processor[type];
+                if (type != PacketType.MSG_CONNECT)
+                {
+                    string extra = (type == PacketType.MSG_ACTION && client.Packet.Length >= 28)
+                        ? string.Format(" action={0} data={1} x={2} y={3}", BitConverter.ToUInt16(client.Packet, 20), BitConverter.ToUInt32(client.Packet, 8), BitConverter.ToUInt16(client.Packet, 24), BitConverter.ToUInt16(client.Packet, 26))
+                        : "";
+                    ServerKernel.Log.SaveLog(string.Format("GameSocket Recv type={0} ({1}) len={2}{3} from [{4}].",
+                        (ushort)type, type, client.Packet.Length, extra, client.IpAddress), false, "CQ_Server");
+                }
 
                 // Process the client's packet:
-                if (action != null) action(client, client.Packet);
+                if (action != null)
+                {
+                    try
+                    {
+                        action(client, client.Packet);
+                        if (type != PacketType.MSG_CONNECT)
+                            ServerKernel.Log.SaveLog(string.Format("GameSocket Handled type={0} ok.", (ushort)type), false, "CQ_Server");
+                    }
+                    catch (Exception ex)
+                    {
+                        ServerKernel.Log.SaveLog(string.Format("GameSocket EXCEPTION in {0}: {1}", type, ex), true, "CQ_Server");
+                        throw;
+                    }
+                }
                 else GamePacketHandler.Report(client.Packet);
             }
         }
@@ -119,6 +140,11 @@ namespace MsgServer.Network.GameServer
         {
             Client client = state as Client;
             Client trash = null;
+            if (client != null)
+            {
+                ServerKernel.Log.SaveLog(string.Format("GameSocket Disconnect from [{0}] id={1}.",
+                    client.IpAddress, client.Identity), false, "CQ_Server");
+            }
 
             // Remove player from the character creation pool:
             if (ServerKernel.CharacterCreation.TryRemove(client.Identity, out trash))
@@ -143,3 +169,4 @@ namespace MsgServer.Network.GameServer
         }
     }
 }
+

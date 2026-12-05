@@ -283,8 +283,10 @@ namespace ServerCore.Networking.Sockets
                         if (passport.ExpectedReceiveLength > MAX_PACKET_SIZE || (int)header.Identity > MAX_PACKET_ID)
                         {
                             // The expected length requested by the client isn't reasonable. Disconnect the client.
+                            Console.WriteLine(string.Format(
+                                "Problem with receiving a packet from the client on the {0} ({1}): len={2}, id={3}, expected={4}",
+                                Name, passport.IpAddress, header.Length, (int)header.Identity, passport.ExpectedReceiveLength));
                             passport.Disconnect();
-                            Console.WriteLine("Problem with receiving a packet from the client on the " + Name);
                             return;
                         }
 

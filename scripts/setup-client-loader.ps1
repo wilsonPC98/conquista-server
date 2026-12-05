@@ -83,3 +83,4 @@ if (Test-Path $gameSetupPath) {
 
 Write-Host "Despliegue completado en $ClientPath (ConquistaLauncher.exe, DLLs y CLHook.ini)."
 Write-Host "Abre ConquistaLauncher.exe desde esa carpeta para entrar al servidor 'Conquista' (127.0.0.1:9958)."
+

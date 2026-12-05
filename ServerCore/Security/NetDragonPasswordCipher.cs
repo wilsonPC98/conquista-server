@@ -133,15 +133,15 @@ namespace ServerCore.Security
 
                 // Decrypt the byte at the current offset:
                 byte position = _keyBuffer[input[index] * 2];
-                if (position > 0x80)
+                if (position >= 0x80)
                 {
                     // Entered using the "SHIFT" key:
-                    position = (byte)(_keyBuffer[input[index] * 2] - 0x80);
-                    input[index] = _decryptionSubstitutionBox[position];
+                    position = (byte)(position - 0x80);
+                    input[index] = position < _decryptionSubstitutionBox.Length ? _decryptionSubstitutionBox[position] : (byte)0;
                 }
                 else
                 {
-                    input[index] = _decryptionSubstitutionBox[position];
+                    input[index] = position < _decryptionSubstitutionBox.Length ? _decryptionSubstitutionBox[position] : (byte)0;
                     if (input[index] >= 0x41 && input[index] <= 90)
                         input[index] = (byte)(input[index] + 0x20);
                 }

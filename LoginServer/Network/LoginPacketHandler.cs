@@ -227,24 +227,32 @@ namespace LoginServer.Network
             out string matchedMode,
             out string diagSummary)
         {
-            var candidates = new List<KeyValuePair<string, string>>
+            var candidateFactories = new KeyValuePair<string, Func<string>>[]
             {
-                new KeyValuePair<string, string>("rc5_seed+nd", NormalizeNumpadPassword(decodedPassword)),
-                new KeyValuePair<string, string>("rc5_static+nd", NormalizeNumpadPassword(DecryptBlock(rawEncrypted, false, true, authSeed, accountName))),
-                new KeyValuePair<string, string>("rc5_seed", DecryptBlock(rawEncrypted, true, false, authSeed, accountName)),
-                new KeyValuePair<string, string>("rc5_static", DecryptBlock(rawEncrypted, false, false, authSeed, accountName))
+                new KeyValuePair<string, Func<string>>("rc5_seed+nd", () => NormalizeNumpadPassword(decodedPassword)),
+                new KeyValuePair<string, Func<string>>("rc5_static+nd", () => NormalizeNumpadPassword(DecryptBlock(rawEncrypted, false, true, authSeed, accountName))),
+                new KeyValuePair<string, Func<string>>("rc5_seed", () => DecryptBlock(rawEncrypted, true, false, authSeed, accountName)),
+                new KeyValuePair<string, Func<string>>("rc5_static", () => DecryptBlock(rawEncrypted, false, false, authSeed, accountName))
             };
 
-            var diagParts = new List<string>(candidates.Count);
-            foreach (var candidate in candidates)
+            var diagParts = new List<string>(candidateFactories.Length);
+            foreach (var entry in candidateFactories)
             {
-                string pw = candidate.Value ?? string.Empty;
+                string pw = string.Empty;
+                try
+                {
+                    pw = entry.Value() ?? string.Empty;
+                }
+                catch
+                {
+                    pw = string.Empty;
+                }
                 bool isAscii = pw.Length > 0 && pw.All(c => c >= 32 && c <= 126);
-                diagParts.Add(string.Format("{0}:len={1},ascii={2}", candidate.Key, pw.Length, isAscii));
+                diagParts.Add(string.Format("{0}:len={1},ascii={2}", entry.Key, pw.Length, isAscii));
 
                 if (!string.IsNullOrEmpty(pw) && WhirlpoolHash.Hash(pw) == expectedHash)
                 {
-                    matchedMode = candidate.Key;
+                    matchedMode = entry.Key;
                     diagSummary = string.Join(";", diagParts);
                     return true;
                 }

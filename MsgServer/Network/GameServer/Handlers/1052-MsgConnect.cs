@@ -208,6 +208,7 @@ namespace MsgServer.Network.GameServer.Handlers
 
                     pUser.LastLogin = (uint) UnixTimestamp.Timestamp();
                     Database.Characters.SaveOrUpdate(pUser);
+                    ServerKernel.Log.SaveLog(string.Format("User [{0}] initial login packets + DB save completed.", pClient.Character.Name), false, "CQ_Server");
                 }
             }
             else if (pAccount != null
