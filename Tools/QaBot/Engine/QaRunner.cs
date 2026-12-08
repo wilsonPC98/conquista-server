@@ -855,8 +855,8 @@ public sealed class QaRunner
     {
         await AnnounceCaseAsync(name);
         var sw = Stopwatch.StartNew();
-        var before = await _db.CaptureSnapshotAsync(charId, ct)
-                     ?? throw new InvalidOperationException($"Personaje charId={charId} no encontrado en BD.");
+        var before = WithLiveWallet(await _db.CaptureSnapshotAsync(charId, ct)
+                     ?? throw new InvalidOperationException($"Personaje charId={charId} no encontrado en BD."), bot);
         _logWatcher.ResetCursor();
         bot.DrainEvents();
 
@@ -879,12 +879,29 @@ public sealed class QaRunner
         }
 
         var serverLogs = _logWatcher.ReadNewInterestingLines();
-        var after = await _db.CaptureSnapshotAsync(charId, ct) ?? before;
+        var after = WithLiveWallet(await _db.CaptureSnapshotAsync(charId, ct) ?? before, bot);
 
         var (passed, summary) = verify(before, after, events, serverLogs);
         sw.Stop();
         RecordCase(new QaCaseResult(suite, name, passed, newSigs, sw.ElapsedMilliseconds, summary));
         await AnnounceResultAsync(name, passed);
+    }
+
+    /// <summary>
+    /// MsgServer guarda silver/CPs en cq_user cada cierto tiempo, pero los items los inserta al momento.
+    /// Para no dar falsos positivos ("item nuevo sin cobrar"), la plata y los CPs se toman de lo que
+    /// el servidor le acaba de mandar al bot (MsgUserInfo / MsgUserAttrib), que es su valor real en memoria.
+    /// </summary>
+    private static CharacterDbSnapshot WithLiveWallet(CharacterDbSnapshot snap, ConquerBotClient bot)
+    {
+        if (!bot.IsConnected || !bot.State.LoginCompleted)
+            return snap;
+        return snap with
+        {
+            Money = bot.State.Silver,
+            Emoney = bot.State.ConquerPoints,
+            BoundEmoney = bot.State.BoundConquerPoints
+        };
     }
 
     private Task AnnounceResultAsync(string name, bool passed) =>
