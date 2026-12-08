@@ -45,7 +45,7 @@ public sealed partial class QaRunner
     }
 
     private static string MapLabel(Dictionary<uint, MapRow> maps, uint id) =>
-        maps.TryGetValue(id, out var m) && !string.IsNullOrWhiteSpace(m.Name) ? $"{id} {m.Name}" : id.ToString();
+        maps.TryGetValue(id, out var m) && !string.IsNullOrWhiteSpace(m.Name) && !m.Name.Contains('Ã') ? $"{id} {m.Name}" : id.ToString();
 
     private static bool SameMap(Dictionary<uint, MapRow> maps, uint seen, uint expected) =>
         seen == expected || (maps.TryGetValue(expected, out var m) && m.MapDoc == seen);
@@ -137,7 +137,10 @@ public sealed partial class QaRunner
             }
 
             // Casillas de portal dibujadas en el mapa que no tienen fila en cq_passway: el servidor manda a Twin City.
+            // Solo es grave si un jugador puede llegar a ese mapa (Twin City o destino de algún portal que funciona).
+            var reachable = new HashSet<uint>(portalAudits.Where(a => a.Status == "OK").Select(a => a.Pw.ArriveMap)) { 1002 };
             var orphans = new List<string>();
+            var orphansIsolated = new List<string>();
             foreach (var m in maps.Values)
             {
                 var grid = GetGrid(mapsDir, m);
@@ -145,7 +148,7 @@ public sealed partial class QaRunner
                 foreach (var (idx, pos) in grid.PortalEntrances())
                 {
                     if (!passways.Any(p => p.SourceMap == m.Id && p.SourceIndex == idx))
-                        orphans.Add($"{MapLabel(maps, m.Id)} portal {idx} en ({pos.X},{pos.Y})");
+                        (reachable.Contains(m.Id) ? orphans : orphansIsolated).Add($"{MapLabel(maps, m.Id)} portal {idx} en ({pos.X},{pos.Y})");
                 }
             }
 
@@ -167,9 +170,12 @@ public sealed partial class QaRunner
             Report(orphans, FindingSeverity.Alto, "Portales visibles sin destino",
                 "El mapa tiene casillas de portal con un índice que no está en cq_passway. Al pisarlas el servidor registra 'Portal idx not found' y manda al jugador a Twin City.",
                 "Agregar la fila en cq_passway para ese mapa e índice.");
+            Report(orphansIsolated, FindingSeverity.Info, "Portales sin destino en mapas aislados",
+                "Mismo caso, pero en mapas a los que ningún portal que funcione lleva (eventos, instancias o mapas sin uso). Solo importan si se entra por NPC o comando.",
+                "Revisar solo si ese mapa se usa en algún evento.");
 
             int broken = portalAudits.Count(a => a.Status != "OK" && !a.Status.StartsWith("Sin uso")) + orphans.Count;
-            _mappingOrphans = orphans;
+            _mappingOrphans = orphans.Concat(orphansIsolated.Select(o => o + " (mapa aislado)")).ToList();
             return Task.FromResult((broken == 0, $"{passways.Count} portales: {portalAudits.Count(a => a.Status == "OK")} OK, {broken} con problemas"));
         });
 
@@ -214,23 +220,49 @@ public sealed partial class QaRunner
                 $"{bossTypes.Count} tipos de boss, {bossSpawns.Count} spawns: {badMap.Count + badArea.Count} con problemas, {noSpawn.Count} sin generador fijo"));
         });
 
-        // ---------- 4) Portales en vivo ----------
+        // ---------- 4) Portales en vivo (en cadena, caminando como un jugador) ----------
+        _mappingMapsDir = mapsDir;
         var liveResults = new Dictionary<uint, string>();
-        var portalSample = PickPortalSample(portalAudits, livePortals);
-        int n = 0;
-        foreach (var audit in portalSample)
+        var order = PickPortalSample(portalAudits, 0);
+        int limit = livePortals <= 0 ? order.Count : Math.Min(livePortals, order.Count);
+        var tested = new HashSet<uint>();
+        var noPlacement = new HashSet<uint>(); // mapas que no guardan posición: solo se llega cruzando portales
+        while (tested.Count < limit && !ct.IsCancellationRequested)
         {
-            if (ct.IsCancellationRequested) break;
-            n++;
-            SetPhase($"Mapeo: cruzando portal {n}/{portalSample.Count}");
+            await EnsureConnectedWorldAsync(bot, charId, resetDbIfOffline: false, ct);
+
+            // Primero un portal del mapa donde ya está el bot (así llega a tiendas, minas, etc.);
+            // si no queda ninguno, reaparece junto al siguiente de la lista.
+            var here = order.Where(a => !tested.Contains(a.Pw.Id) && SameMap(maps, bot.State.MapId, a.Pw.SourceMap))
+                .OrderBy(a => Math.Max(Math.Abs(a.Entrance!.Value.X - bot.State.MapX), Math.Abs(a.Entrance!.Value.Y - bot.State.MapY)))
+                .FirstOrDefault();
+            bool needPlacement = here == null;
+            var audit = here ?? order.FirstOrDefault(a => !tested.Contains(a.Pw.Id) && !noPlacement.Contains(a.Pw.SourceMap));
+            if (audit == null) break;
+            tested.Add(audit.Pw.Id);
+
             var pw = audit.Pw;
+            SetPhase($"Mapeo: cruzando portal {tested.Count}/{limit}");
             string name = $"Portal {MapLabel(maps, pw.SourceMap)} #{pw.SourceIndex} -> {MapLabel(maps, pw.ArriveMap)}";
             await RunSimpleCaseAsync("mapping", name, async () =>
             {
-                var (ok, summary) = await CrossPortalLiveAsync(bot, charId, repo, maps, audit, ct);
+                var (ok, summary) = await CrossPortalLiveAsync(bot, charId, repo, maps, audit, needPlacement, ct);
                 liveResults[pw.Id] = summary;
                 return (ok, summary);
             });
+
+            if (needPlacement && liveResults.TryGetValue(pw.Id, out var res) && res.StartsWith("Omitido: al entrar"))
+            {
+                // No cuenta: quizá se llega a ese mapa más adelante cruzando otro portal.
+                noPlacement.Add(pw.SourceMap);
+                tested.Remove(pw.Id);
+                liveResults.Remove(pw.Id);
+                order.Remove(audit);
+                order.Add(audit);
+                if (order.All(a => tested.Contains(a.Pw.Id) || noPlacement.Contains(a.Pw.SourceMap))
+                    && !order.Any(a => !tested.Contains(a.Pw.Id) && SameMap(maps, bot.State.MapId, a.Pw.SourceMap)))
+                    break;
+            }
         }
 
         // ---------- 5) Bosses en vivo ----------
@@ -238,7 +270,7 @@ public sealed partial class QaRunner
         var bossSample = bossAudits.Where(b => b.Status == "OK" && b.Stand != null)
             .GroupBy(b => b.Spawn.MonsterType).Select(g => g.First())
             .Take(Math.Max(0, liveBosses)).ToList();
-        n = 0;
+        int n = 0;
         foreach (var audit in bossSample)
         {
             if (ct.IsCancellationRequested) break;
@@ -262,6 +294,7 @@ public sealed partial class QaRunner
     }
 
     private List<string> _mappingOrphans = [];
+    private string? _mappingMapsDir;
     private List<string> _mappingBossesWithoutSpawn = [];
 
     private void Report(List<string> items, FindingSeverity severity, string title, string description, string repro)
@@ -302,20 +335,60 @@ public sealed partial class QaRunner
         return (true, string.Empty);
     }
 
+    private MapRow? FindMap(Dictionary<uint, MapRow> maps, uint seen) =>
+        maps.TryGetValue(seen, out var m) ? m : maps.Values.FirstOrDefault(r => r.MapDoc == seen);
+
+    /// <summary>Camina a saltos hasta una casilla del portal. Devuelve null si llegó, o el motivo si no.</summary>
+    private async Task<string?> WalkToPortalAsync(ConquerBotClient bot, MapGrid grid, int portalIndex, CancellationToken ct)
+    {
+        if (grid.PortalIndexAt(bot.State.MapX, bot.State.MapY) == portalIndex)
+            return null;
+        var path = grid.FindJumpPathToPortal(bot.State.MapX, bot.State.MapY, portalIndex);
+        if (path == null)
+            return $"no hay camino a pie desde ({bot.State.MapX},{bot.State.MapY})";
+
+        int pause = _demoMode ? 400 : 220;
+        foreach (var wp in path)
+        {
+            ushort fromX = bot.State.MapX, fromY = bot.State.MapY;
+            var jump = new MsgAction(bot.State.CharacterId, (ushort)wp.X, (ushort)wp.Y, GeneralActionType.JUMP) { X = fromX, Y = fromY };
+            await bot.SendPacketAsync(jump, ct);
+            await bot.WaitAndDrainAsync(pause, ct);
+            if (!bot.IsConnected)
+                return $"el servidor cortó la conexión al saltar a ({wp.X},{wp.Y})";
+            if (bot.State.MapX != wp.X || bot.State.MapY != wp.Y)
+                return $"el servidor rechazó el salto a ({wp.X},{wp.Y}); quedó en ({bot.State.MapX},{bot.State.MapY})";
+        }
+        return null;
+    }
+
     private async Task<(bool Ok, string Summary)> CrossPortalLiveAsync(ConquerBotClient bot, uint charId, QaWorldRepository repo,
-        Dictionary<uint, MapRow> maps, PortalAudit audit, CancellationToken ct)
+        Dictionary<uint, MapRow> maps, PortalAudit audit, bool needPlacement, CancellationToken ct)
     {
         var pw = audit.Pw;
-        var entrance = audit.Entrance!.Value;
-        var stand = audit.Stand!.Value;
+        if (needPlacement)
+        {
+            var stand = audit.Stand!.Value;
+            var placed = await PlaceBotAsync(bot, charId, repo, maps, pw.SourceMap, stand.X, stand.Y, ct);
+            if (!placed.Ok)
+                return (true, $"Omitido: {placed.Error}");
+        }
 
-        var placed = await PlaceBotAsync(bot, charId, repo, maps, pw.SourceMap, stand.X, stand.Y, ct);
-        if (!placed.Ok)
-            return (true, $"Omitido: {placed.Error}");
+        var grid = GetGrid(_mappingMapsDir, FindMap(maps, pw.SourceMap));
+        if (grid == null)
+            return (true, "Omitido: sin archivo de mapa");
 
+        string? walkError = await WalkToPortalAsync(bot, grid, pw.SourceIndex, ct);
+        if (walkError != null)
+        {
+            Log($"[mapping] Portal #{pw.Id}: no se pudo llegar caminando ({walkError}).");
+            return (true, $"Omitido: {walkError}");
+        }
+
+        ushort px = bot.State.MapX, py = bot.State.MapY;
         bot.DrainEvents();
         _logWatcher.ResetCursor();
-        await bot.SendPacketAsync(new MsgAction(bot.State.CharacterId, (ushort)entrance.X, (ushort)entrance.Y, GeneralActionType.USE_PORTAL), ct);
+        await bot.SendPacketAsync(new MsgAction(bot.State.CharacterId, px, py, GeneralActionType.USE_PORTAL), ct);
         await bot.WaitAndDrainAsync(1500, ct);
         var logs = _logWatcher.ReadNewInterestingLines();
 
@@ -328,9 +401,9 @@ public sealed partial class QaRunner
         {
             AddFinding("mapping", $"Portal #{pw.Id}", FindingSeverity.Alto,
                 $"Cruzar el portal {pw.SourceIndex} de {MapLabel(maps, pw.SourceMap)} desconecta al jugador",
-                "El servidor cerró la conexión al usar el portal.",
-                $"Parado en ({stand.X},{stand.Y}), portal en ({entrance.X},{entrance.Y}). {bot.LastDisconnectReason} {string.Join(" ", logs.Take(2))}",
-                $"Ir a {MapLabel(maps, pw.SourceMap)} ({stand.X},{stand.Y}) y cruzar el portal.");
+                "El bot estaba parado sobre la casilla del portal y el servidor cerró la conexión al usarlo.",
+                $"Casilla ({px},{py}). {bot.LastDisconnectReason} {string.Join(" ", logs.Take(2))}",
+                $"Ir a {MapLabel(maps, pw.SourceMap)} ({px},{py}) y cruzar el portal.");
             return (false, $"Desconectado al cruzar (esperado {expected})");
         }
 
@@ -341,7 +414,7 @@ public sealed partial class QaRunner
             $"El portal {pw.SourceIndex} de {MapLabel(maps, pw.SourceMap)} no lleva a donde dice la BD",
             "El bot cruzó el portal y apareció en otro lugar.",
             $"Esperado {expected}, llegó a {got}. {string.Join(" ", logs.Take(2))}",
-            $"Ir a {MapLabel(maps, pw.SourceMap)} ({stand.X},{stand.Y}) y cruzar el portal en ({entrance.X},{entrance.Y}).");
+            $"Ir a {MapLabel(maps, pw.SourceMap)} ({px},{py}) y cruzar el portal.");
         return (false, $"Esperado {expected}, llegó a {got}");
     }
 

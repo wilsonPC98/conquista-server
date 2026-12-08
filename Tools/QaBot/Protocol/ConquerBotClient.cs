@@ -561,9 +561,12 @@ public sealed class ConquerBotClient : IAsyncDisposable
                         if (act.Action == GeneralActionType.SET_LOCATION || act.Action == GeneralActionType.CHANGE_MAP
                             || act.Action == GeneralActionType.NEW_COORDINATES || act.Action == GeneralActionType.USE_PORTAL)
                         {
-                            if (State.MapId != act.Data)
-                                State.SeenEntities.Clear();
-                            State.MapId = act.Data;
+                            if (act.Data != 0) // NEW_COORDINATES de un kickback llega con Data=0
+                            {
+                                if (State.MapId != act.Data)
+                                    State.SeenEntities.Clear();
+                                State.MapId = act.Data;
+                            }
                             State.MapX = act.X;
                             State.MapY = act.Y;
                         }
