@@ -108,7 +108,7 @@ app.MapGet("/api/reports/{fileName}", (string fileName) =>
     return Results.File(fullPath, contentType, safeName);
 });
 
-string url = GetArgValue(args, "--url") ?? "http://127.0.0.1:5060";
+string url = GetArgValue(args, "--url") ?? "http://127.0.0.1:5080";
 app.Run(url);
 
 static async Task<bool> CheckPortAsync(string host, int port)

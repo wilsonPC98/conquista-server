@@ -26,10 +26,10 @@ if (-not (Test-Path $qaDll)) {
     throw "No existe $qaDll. Compila primero con: $dotnet build Tools\QaBot -c $Configuration"
 }
 
-Write-Host "Iniciando Bot QA en http://127.0.0.1:5060 ..."
-$panelOpen = (Test-NetConnection -ComputerName 127.0.0.1 -Port 5060 -WarningAction SilentlyContinue).TcpTestSucceeded
+Write-Host "Iniciando Bot QA en http://127.0.0.1:5080 ..."
+$panelOpen = (Test-NetConnection -ComputerName 127.0.0.1 -Port 5080 -WarningAction SilentlyContinue).TcpTestSucceeded
 if (-not $panelOpen) {
     Start-Process -FilePath $dotnet -ArgumentList "`"$qaDll`"" -WorkingDirectory $qaDir
     Start-Sleep -Seconds 2
 }
-Start-Process "http://127.0.0.1:5060"
+Start-Process "http://127.0.0.1:5080"
