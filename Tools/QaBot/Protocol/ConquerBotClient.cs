@@ -34,6 +34,8 @@ public sealed class BotWorldState
     public bool LoginCompleted { get; set; }
     public ConcurrentDictionary<uint, MsgItemInformation> InventoryItems { get; } = new();
     public ConcurrentDictionary<uint, string> SeenNpcs { get; } = new();
+    /// <summary>Jugadores y monstruos en pantalla (MsgPlayer 10014): id -> (mesh, nombre, x, y). Se vacía al cambiar de mapa.</summary>
+    public ConcurrentDictionary<uint, (uint Mesh, string Name, ushort X, ushort Y)> SeenEntities { get; } = new();
     public ConcurrentQueue<string> ChatMessages { get; } = new();
     public ConcurrentQueue<string> DialogTexts { get; } = new();
 }
@@ -556,8 +558,11 @@ public sealed class ConquerBotClient : IAsyncDisposable
                 case PacketType.MSG_ACTION:
                     {
                         var act = new MsgAction(packet);
-                        if (act.Action == GeneralActionType.SET_LOCATION || act.Action == GeneralActionType.CHANGE_MAP || act.Action == GeneralActionType.NEW_COORDINATES)
+                        if (act.Action == GeneralActionType.SET_LOCATION || act.Action == GeneralActionType.CHANGE_MAP
+                            || act.Action == GeneralActionType.NEW_COORDINATES || act.Action == GeneralActionType.USE_PORTAL)
                         {
+                            if (State.MapId != act.Data)
+                                State.SeenEntities.Clear();
                             State.MapId = act.Data;
                             State.MapX = act.X;
                             State.MapY = act.Y;
@@ -576,11 +581,31 @@ public sealed class ConquerBotClient : IAsyncDisposable
                         if (packet.Length >= 16)
                         {
                             uint npcId = BitConverter.ToUInt32(packet, 4);
-                            ushort x = BitConverter.ToUInt16(packet, 8);
-                            ushort y = BitConverter.ToUInt16(packet, 10);
+                            ushort x = BitConverter.ToUInt16(packet, 12); // MsgNpcInfo: MapX=12, MapY=14
+                            ushort y = BitConverter.ToUInt16(packet, 14);
                             State.SeenNpcs[npcId] = $"({x},{y})";
                             summary = $"MSG_NPC_INFO id={npcId} ({x},{y})";
                             sig = $"NPC_INFO:{npcId}";
+                        }
+                        break;
+                    }
+                case PacketType.MSG_PLAYER:
+                    {
+                        if (packet.Length >= 90)
+                        {
+                            uint mesh = BitConverter.ToUInt32(packet, 4);
+                            uint id = BitConverter.ToUInt32(packet, 8);
+                            ushort x = BitConverter.ToUInt16(packet, 86);
+                            ushort y = BitConverter.ToUInt16(packet, 88);
+                            string name = string.Empty;
+                            if (packet.Length > 220)
+                            {
+                                int len = Math.Min(packet[219], packet.Length - 220);
+                                name = Encoding.ASCII.GetString(packet, 220, len).TrimEnd('\0');
+                            }
+                            State.SeenEntities[id] = (mesh, name, x, y);
+                            summary = $"MSG_PLAYER id={id} mesh={mesh} name={name} ({x},{y})";
+                            sig = id >= 1_000_000 ? "PLAYER:user" : $"PLAYER:mesh{mesh % 10000}";
                         }
                         break;
                     }

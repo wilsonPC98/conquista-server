@@ -61,7 +61,8 @@
         <div>
           <label>Suite de pruebas</label>
           <select id="suiteSelect">
-            <option value="all">Todas (Auth + Permisos + Economía + NPC + Trade + Novedad)</option>
+            <option value="all">Todas (Auth + Permisos + Economía + NPC + Trade + Novedad + Mapeo)</option>
+            <option value="mapping">Mapeo: Portales, Mapas y Bosses</option>
             <option value="economy">Economía, Tiendas y Banco</option>
             <option value="trade_state">Trade y Estados Nulos</option>
             <option value="permissions">Permisos de Comandos GM/PM</option>
@@ -82,6 +83,14 @@
           <input id="demoCheck" type="checkbox" checked />
           Modo demostración (verlo en el juego)
         </label>
+        <div>
+          <label>Portales en vivo (0 = todos)</label>
+          <input id="livePortalsInput" type="number" min="0" max="2000" value="20" style="width:110px;" />
+        </div>
+        <div>
+          <label>Bosses en vivo</label>
+          <input id="liveBossesInput" type="number" min="0" max="200" value="8" style="width:110px;" />
+        </div>
         <div>
           <label>Pausa entre pruebas (ms)</label>
           <input id="demoDelayInput" type="number" min="0" max="10000" step="250" value="1500" style="width:110px;" />
@@ -175,7 +184,9 @@
         noveltyIterations: parseInt(document.getElementById('noveltyInput').value || '60', 10),
         autoBackupAndRestore: document.getElementById('backupCheck').checked,
         demoMode: document.getElementById('demoCheck').checked,
-        demoDelayMs: parseInt(document.getElementById('demoDelayInput').value || '1500', 10)
+        demoDelayMs: parseInt(document.getElementById('demoDelayInput').value || '1500', 10),
+        livePortals: parseInt(document.getElementById('livePortalsInput').value || '20', 10),
+        liveBosses: parseInt(document.getElementById('liveBossesInput').value || '8', 10)
       };
       const r = await fetch('/api/run', {
         method: 'POST',
@@ -312,6 +323,7 @@
             <code>${esc(rep.name)}</code> —
             <a href="/api/reports/${encodeURIComponent(rep.markdown)}" style="color:var(--accent);" target="_blank">Ver Markdown</a> |
             <a href="/api/reports/${encodeURIComponent(rep.name)}" style="color:var(--info);" target="_blank">Descargar JSON</a>
+            ${rep.mapping ? ` | <a href="/api/reports/${encodeURIComponent(rep.mapping)}" style="color:var(--ok);" target="_blank">Ver mapeo</a>` : ''}
           </div>`).join('');
       } catch {}
     }

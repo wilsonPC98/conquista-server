@@ -32,7 +32,9 @@ public sealed record QaRunRequest(
     int NoveltyIterations = 60,
     bool AutoBackupAndRestore = false,
     bool DemoMode = false,
-    int DemoDelayMs = 1500);
+    int DemoDelayMs = 1500,
+    int LivePortals = 20,
+    int LiveBosses = 8);
 
 /// <summary>Lo que el panel dibuja en "Bot en vivo".</summary>
 public sealed record QaBotLiveView(

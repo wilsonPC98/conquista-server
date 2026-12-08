@@ -89,6 +89,9 @@ app.MapGet("/api/reports", () =>
         {
             name = Path.GetFileName(f),
             markdown = Path.GetFileName(f).Replace(".json", ".md"),
+            mapping = File.Exists(Path.Combine(reportDir, Path.GetFileName(f).Replace("report_", "mapeo_").Replace(".json", ".md")))
+                ? Path.GetFileName(f).Replace("report_", "mapeo_").Replace(".json", ".md")
+                : null,
             modifiedUtc = File.GetLastWriteTimeUtc(f),
             sizeBytes = new FileInfo(f).Length
         });

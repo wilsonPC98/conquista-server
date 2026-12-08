@@ -13,7 +13,7 @@ namespace QaBot.Engine;
 /// Orquestador del Bot QA: ejecuta suites deterministas y exploración guiada por novedad,
 /// contrasta cada acción contra MariaDB y los logs de MsgServer, y genera el informe final.
 /// </summary>
-public sealed class QaRunner
+public sealed partial class QaRunner
 {
     private const string BotAccount = "qabot1";
     private const string BotPassword = "qabot123";
@@ -183,6 +183,8 @@ public sealed class QaRunner
 
             var suites = ResolveSuites(_suite);
             EstimateCases(suites, request.NoveltyIterations);
+            if (suites.Contains("mapping"))
+                lock (_stateLock) _totalPlannedCases += 3 + Math.Max(0, request.LivePortals) + Math.Max(0, request.LiveBosses);
 
             bot = new ConquerBotClient();
             lock (_stateLock) _liveBot = bot;
@@ -208,6 +210,9 @@ public sealed class QaRunner
 
             if (suites.Contains("novelty"))
                 await RunNoveltyExplorerAsync(bot, charId, request.NoveltyIterations, ct);
+
+            if (suites.Contains("mapping"))
+                await RunMappingSuiteAsync(bot, charId, request.LivePortals, request.LiveBosses, ct);
 
             await bot.DisconnectAsync();
             await Task.Delay(250, CancellationToken.None);
@@ -945,7 +950,9 @@ public sealed class QaRunner
             return _trail.Count == 0 ? null : new QaBotLiveView(false, BotCharName, 0, 0, 0, 0, 0, 0, _currentCase, _demoMode, _trail.ToList());
 
         var s = bot.State;
-        int[] pos = [s.MapX, s.MapY];
+        int[] pos = [s.MapX, s.MapY, (int)s.MapId];
+        if (_trail.Count > 0 && _trail[^1].Length > 2 && _trail[^1][2] != pos[2])
+            _trail.Clear();
         if (_trail.Count == 0 || _trail[^1][0] != pos[0] || _trail[^1][1] != pos[1])
         {
             _trail.Add(pos);
@@ -1036,7 +1043,8 @@ public sealed class QaRunner
             "npc_movement" => ["npc_movement"],
             "trade_state" => ["trade_state"],
             "novelty" => ["novelty"],
-            _ => ["auth", "permissions", "economy", "npc_movement", "trade_state", "novelty"]
+            "mapping" => ["mapping"],
+            _ => ["auth", "permissions", "economy", "npc_movement", "trade_state", "novelty", "mapping"]
         };
     }
 
