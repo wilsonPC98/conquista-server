@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Conquista 5517 — Bot QA Buscador de Fallos</title>
+  <style>
+    :root {
+      --bg: #0f172a; --card: #1e293b; --border: #334155; --text: #f8fafc;
+      --muted: #94a3b8; --accent: #f59e0b; --ok: #22c55e; --bad: #ef4444; --warn: #f97316; --info: #38bdf8;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; }
+    .wrap { max-width: 1180px; margin: 0 auto; display: grid; gap: 18px; }
+    h1 { margin: 0; font-size: 1.45rem; color: var(--accent); }
+    h2 { margin: 0 0 12px 0; font-size: 1.05rem; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 18px; }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    .badge { padding: 5px 12px; border-radius: 999px; font-size: 0.84rem; font-weight: 600; background: #0f172a; border: 1px solid var(--border); }
+    .ok { color: var(--ok); border-color: var(--ok); }
+    .bad { color: var(--bad); border-color: var(--bad); }
+    .warn { color: var(--warn); border-color: var(--warn); }
+    .info { color: var(--info); border-color: var(--info); }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+    select, input[type="number"] { padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border); background: #0f172a; color: var(--text); }
+    button { padding: 11px 18px; border: none; border-radius: 8px; background: var(--accent); color: #0f172a; font-weight: 700; font-size: 0.96rem; cursor: pointer; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.sec { background: #334155; color: var(--text); padding: 8px 14px; font-size: 0.86rem; }
+    button.danger { background: var(--bad); color: #fff; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+    .stat { background: #0f172a; border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+    .stat .val { font-size: 1.4rem; font-weight: 700; margin-top: 4px; }
+    .progress-bar { height: 10px; background: #0f172a; border-radius: 999px; overflow: hidden; border: 1px solid var(--border); margin-top: 10px; }
+    .progress-fill { height: 100%; background: var(--accent); width: 0%; transition: width 0.25s; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    code { background: #0f172a; padding: 2px 5px; border-radius: 4px; font-size: 0.82rem; color: #e2e8f0; word-break: break-all; }
+    pre { background: #0f172a; border: 1px solid var(--border); border-radius: 8px; padding: 12px; max-height: 240px; overflow: auto; font-size: 0.8rem; color: #cbd5e1; margin: 0; }
+    .sev-Critico { color: #fecaca; background: #7f1d1d; padding: 2px 8px; border-radius: 999px; font-weight: 700; font-size: 0.78rem; }
+    .sev-Alto { color: #fed7aa; background: #7c2d12; padding: 2px 8px; border-radius: 999px; font-weight: 700; font-size: 0.78rem; }
+    .sev-Medio { color: #fef08a; background: #713f12; padding: 2px 8px; border-radius: 999px; font-weight: 700; font-size: 0.78rem; }
+    .sev-Info { color: #bae6fd; background: #0c4a6e; padding: 2px 8px; border-radius: 999px; font-weight: 700; font-size: 0.78rem; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Conquista 5517 — Bot QA Buscador de Fallos</h1>
+      <p style="color:var(--muted); margin:6px 0 12px;">
+        Bot de protocolo nativo con verificación en MariaDB y exploración por novedad (usa cuenta aislada <code>qabot1</code>, no toca a <code>Wilpuscron</code>).
+      </p>
+      <div class="row" id="statusRow">
+        <span class="badge">Comprobando servicios...</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Control de un botón</h2>
+      <div class="row" style="align-items:flex-end;">
+        <div>
+          <label>Suite de pruebas</label>
+          <select id="suiteSelect">
+            <option value="all">Todas (Auth + Permisos + Economía + NPC + Trade + Novedad)</option>
+            <option value="economy">Economía, Tiendas y Banco</option>
+            <option value="trade_state">Trade y Estados Nulos</option>
+            <option value="permissions">Permisos de Comandos GM/PM</option>
+            <option value="npc_movement">Movimiento y Diálogos NPC</option>
+            <option value="auth">Autenticación y Handshake 5517</option>
+            <option value="novelty">Solo Explorador por Novedad (Fuzzing)</option>
+          </select>
+        </div>
+        <div>
+          <label>Iteraciones Novedad</label>
+          <input id="noveltyInput" type="number" min="5" max="1000" value="60" style="width:110px;" />
+        </div>
+        <label style="display:flex; gap:8px; align-items:center; margin:0 8px 8px 0; cursor:pointer; color:var(--text);">
+          <input id="backupCheck" type="checkbox" />
+          Respaldo y restauración SQL automática
+        </label>
+        <label style="display:flex; gap:8px; align-items:center; margin:0 8px 8px 0; cursor:pointer; color:var(--text);" title="El bot anuncia cada prueba en el chat del juego y espera entre una y otra">
+          <input id="demoCheck" type="checkbox" checked />
+          Modo demostración (verlo en el juego)
+        </label>
+        <div>
+          <label>Pausa entre pruebas (ms)</label>
+          <input id="demoDelayInput" type="number" min="0" max="10000" step="250" value="1500" style="width:110px;" />
+        </div>
+        <button id="runBtn" onclick="startRun()">Ejecutar Bot QA</button>
+        <button id="stopBtn" class="danger" onclick="stopRun()" disabled>Detener</button>
+      </div>
+      <div class="progress-bar"><div class="progress-fill" id="progFill"></div></div>
+      <div id="phaseText" style="margin-top:8px; color:var(--muted); font-size:0.9rem;">Estado: Listo</div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><label>Casos ejecutados</label><div class="val" id="stCases">0 / 0</div></div>
+      <div class="stat"><label>Hallazgos (Bugs)</label><div class="val" id="stFindings" style="color:var(--bad);">0</div></div>
+      <div class="stat"><label>Firmas de novedad</label><div class="val" id="stNovelty" style="color:var(--info);">0</div></div>
+      <div class="stat"><label>Duración</label><div class="val" id="stElapsed">0s</div></div>
+    </div>
+
+    <div class="card">
+      <h2>Bot en vivo</h2>
+      <div style="display:flex; gap:18px; flex-wrap:wrap; align-items:flex-start;">
+        <canvas id="liveMap" width="320" height="320" style="background:#0f172a; border:1px solid var(--border); border-radius:8px;"></canvas>
+        <div style="flex:1; min-width:240px;">
+          <div style="font-size:0.8rem; color:var(--muted);">Prueba actual</div>
+          <div id="liveCase" style="font-size:1.35rem; font-weight:700; color:var(--accent); margin:4px 0 12px;">—</div>
+          <div class="stats">
+            <div class="stat"><label>Conexión</label><div class="val" id="liveOnline">—</div></div>
+            <div class="stat"><label>Posición</label><div class="val" id="livePos">—</div></div>
+            <div class="stat"><label>Silver</label><div class="val" id="liveSilver">—</div></div>
+            <div class="stat"><label>CPs</label><div class="val" id="liveCps">—</div></div>
+            <div class="stat"><label>Items en bolsa</label><div class="val" id="liveInv">—</div></div>
+          </div>
+          <p style="color:var(--muted); font-size:0.88rem; margin-top:12px;">
+            Para verlo dentro del juego: activa el modo demostración y entra con tu personaje a Twin City cerca de 430,378.
+            El bot <b>QaBotUno</b> dice en el chat cada prueba que hace y si salió OK o FALLO.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Informe de Hallazgos</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>ID</th><th>Severidad</th><th>Suite / Prueba</th><th>Hallazgo y Evidencia</th><th>Cómo reproducir</th></tr>
+          </thead>
+          <tbody id="findingsBody">
+            <tr><td colspan="5" style="color:var(--muted);">Aún no hay hallazgos registrados.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Registro en vivo y Casos</h2>
+      <pre id="logBox">Esperando ejecución...</pre>
+      <div style="margin-top:14px; overflow-x:auto;">
+        <table>
+          <thead><tr><th>Estado</th><th>Suite</th><th>Caso</th><th>Novedad</th><th>Resultado</th><th>Tiempo</th></tr></thead>
+          <tbody id="casesBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between;">
+        <h2 style="margin:0;">Informes guardados</h2>
+        <button class="sec" onclick="loadReports()">Actualizar lista</button>
+      </div>
+      <div id="reportsList" style="margin-top:10px; color:var(--muted); font-size:0.9rem;">Cargando...</div>
+    </div>
+  </div>
+
+  <script>
+    async function loadStatus() {
+      try {
+        const r = await fetch('/api/status');
+        const s = await r.json();
+        document.getElementById('statusRow').innerHTML = `
+          <span class="badge ${s.mariadb ? 'ok' : 'bad'}">MariaDB (${s.dbPort}): ${s.mariadb ? 'Activo' : 'Detenido'}</span>
+          <span class="badge ${s.loginServer ? 'ok' : 'bad'}">LoginServer (9958): ${s.loginServer ? 'Activo' : 'Detenido'}</span>
+          <span class="badge ${s.msgServer ? 'ok' : 'bad'}">MsgServer (5816): ${s.msgServer ? 'Activo' : 'Detenido'}</span>
+          <button class="sec" onclick="loadStatus()">Actualizar servicios</button>`;
+      } catch {}
+    }
+
+    async function startRun() {
+      const body = {
+        suite: document.getElementById('suiteSelect').value,
+        noveltyIterations: parseInt(document.getElementById('noveltyInput').value || '60', 10),
+        autoBackupAndRestore: document.getElementById('backupCheck').checked,
+        demoMode: document.getElementById('demoCheck').checked,
+        demoDelayMs: parseInt(document.getElementById('demoDelayInput').value || '1500', 10)
+      };
+      const r = await fetch('/api/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      if (!r.ok) {
+        const e = await r.json();
+        alert(e.error || 'No se pudo iniciar.');
+        return;
+      }
+      pollState();
+    }
+
+    async function stopRun() {
+      await fetch('/api/stop', { method: 'POST' });
+    }
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    async function pollState() {
+      try {
+        const r = await fetch('/api/state');
+        const st = await r.json();
+
+        document.getElementById('runBtn').disabled = st.isRunning;
+        document.getElementById('stopBtn').disabled = !st.isRunning;
+        document.getElementById('phaseText').textContent = 'Estado: ' + st.currentPhase + (st.lastError ? ' — ' + st.lastError : '');
+
+        const total = Math.max(1, st.totalPlannedCases || 0);
+        const pct = st.totalPlannedCases > 0 ? Math.min(100, Math.round((st.completedCases / total) * 100)) : (st.isRunning ? 10 : 0);
+        document.getElementById('progFill').style.width = pct + '%';
+
+        document.getElementById('stCases').textContent = `${st.completedCases} / ${st.totalPlannedCases}`;
+        document.getElementById('stFindings').textContent = st.findings.length;
+        document.getElementById('stNovelty').textContent = st.noveltyDiscoveries;
+
+        if (st.startedAtUtc) {
+          const end = st.finishedAtUtc ? new Date(st.finishedAtUtc) : new Date();
+          const sec = Math.max(0, Math.round((end - new Date(st.startedAtUtc)) / 1000));
+          document.getElementById('stElapsed').textContent = sec + 's';
+        }
+
+        const fb = document.getElementById('findingsBody');
+        if (st.findings.length === 0) {
+          fb.innerHTML = '<tr><td colspan="5" style="color:var(--muted);">Sin fallos detectados hasta el momento.</td></tr>';
+        } else {
+          fb.innerHTML = st.findings.map(f => `
+            <tr>
+              <td><b>${esc(f.id)}</b></td>
+              <td><span class="sev-${esc(f.severity)}">${esc(f.severity)}</span></td>
+              <td><code>${esc(f.suite)}</code><br/>${esc(f.testName)}</td>
+              <td><b>${esc(f.title)}</b><br/><span style="color:var(--muted)">${esc(f.description)}</span><br/><code>${esc(f.evidence)}</code></td>
+              <td><code>${esc(f.reproSteps)}</code></td>
+            </tr>`).join('');
+        }
+
+        const cb = document.getElementById('casesBody');
+        cb.innerHTML = st.cases.slice().reverse().slice(0, 60).map(c => `
+          <tr>
+            <td><span class="badge ${c.passed ? 'ok' : 'bad'}">${c.passed ? 'PASS' : 'FAIL'}</span></td>
+            <td><code>${esc(c.suite)}</code></td>
+            <td>${esc(c.name)}</td>
+            <td>+${c.newSignatures}</td>
+            <td>${esc(c.summary)}</td>
+            <td>${c.durationMs}ms</td>
+          </tr>`).join('');
+
+        drawLive(st.live);
+
+        const logBox = document.getElementById('logBox');
+        if (st.recentLogs.length > 0) {
+          logBox.textContent = st.recentLogs.join('\n');
+          logBox.scrollTop = logBox.scrollHeight;
+        }
+
+        if (!st.isRunning && st.finishedAtUtc) {
+          loadReports();
+        }
+      } catch {}
+    }
+
+    // Dibuja el recorrido del bot: ventana de 60x60 celdas centrada en su posición.
+    function drawLive(live) {
+      const cv = document.getElementById('liveMap');
+      const g = cv.getContext('2d');
+      g.clearRect(0, 0, cv.width, cv.height);
+      if (!live) return;
+
+      document.getElementById('liveCase').textContent = live.currentCase || '—';
+      const on = document.getElementById('liveOnline');
+      on.textContent = live.online ? 'En línea' : 'Desconectado';
+      on.style.color = live.online ? 'var(--ok)' : 'var(--bad)';
+      document.getElementById('livePos').textContent = live.mapId ? `${live.mapId} (${live.x},${live.y})` : '—';
+      document.getElementById('liveSilver').textContent = live.silver.toLocaleString();
+      document.getElementById('liveCps').textContent = live.conquerPoints.toLocaleString();
+      document.getElementById('liveInv').textContent = live.inventoryCount;
+
+      const span = 60, cell = cv.width / span;
+      const cx = live.x || (live.trail.length ? live.trail[live.trail.length - 1][0] : 0);
+      const cy = live.y || (live.trail.length ? live.trail[live.trail.length - 1][1] : 0);
+      const toPx = (x, y) => [(x - cx + span / 2) * cell, (y - cy + span / 2) * cell];
+
+      g.strokeStyle = '#1e293b';
+      for (let i = 0; i <= span; i += 10) {
+        g.beginPath(); g.moveTo(i * cell, 0); g.lineTo(i * cell, cv.height); g.stroke();
+        g.beginPath(); g.moveTo(0, i * cell); g.lineTo(cv.width, i * cell); g.stroke();
+      }
+
+      g.strokeStyle = '#38bdf8'; g.lineWidth = 2; g.beginPath();
+      live.trail.forEach((p, i) => { const [px, py] = toPx(p[0], p[1]); i ? g.lineTo(px, py) : g.moveTo(px, py); });
+      g.stroke();
+
+      const [bx, by] = toPx(cx, cy);
+      g.fillStyle = live.online ? '#f59e0b' : '#ef4444';
+      g.beginPath(); g.arc(bx, by, 7, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#f8fafc'; g.font = '12px sans-serif';
+      g.fillText(live.characterName, bx + 10, by - 8);
+    }
+
+    async function loadReports() {
+      try {
+        const r = await fetch('/api/reports');
+        const list = await r.json();
+        const el = document.getElementById('reportsList');
+        if (!list.length) {
+          el.textContent = 'Todavía no hay informes guardados.';
+          return;
+        }
+        el.innerHTML = list.map(rep => `
+          <div style="margin:6px 0;">
+            <code>${esc(rep.name)}</code> —
+            <a href="/api/reports/${encodeURIComponent(rep.markdown)}" style="color:var(--accent);" target="_blank">Ver Markdown</a> |
+            <a href="/api/reports/${encodeURIComponent(rep.name)}" style="color:var(--info);" target="_blank">Descargar JSON</a>
+          </div>`).join('');
+      } catch {}
+    }
+
+    loadStatus();
+    loadReports();
+    pollState();
+    setInterval(pollState, 1200);
+    setInterval(loadStatus, 5000);
+  </script>
+</body>
+</html>
