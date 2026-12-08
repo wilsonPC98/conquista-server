@@ -76,20 +76,25 @@ namespace MsgServer.Network.GameServer.Handlers
                         }
 
                         uint stack = itemtype.StackLimit > 0 ? itemtype.StackLimit : 1u;
-                        if (pRole.Inventory.IsFull || pRole.Inventory.RemainingSpace()*stack < pMsg.Param2)
+                        // QaBot BUG-001/006/007: cantidad 0 se cobra como 1 y nunca puede superar el stack del item,
+                        // porque Inventory.Create genera un solo item con esa cantidad.
+                        uint buyAmount = pMsg.Param2 == 0 ? 1u : pMsg.Param2;
+                        if (buyAmount > stack)
+                            return;
+                        if (pRole.Inventory.IsFull || pRole.Inventory.RemainingSpace()*stack < buyAmount)
                         {
                             pRole.Send(ServerString.STR_INVENTORY_FULL);
                             return;
                         }
 
                         byte monopoly = itemtype.Monopoly;
-                        int amount = (int) pMsg.Param2;
+                        int amount = (int) buyAmount;
                         if (pMsg.Param4 == 0)
                         {
                             if (!isHonor)
                             {
                                 if (goods.Moneytype != 0) return; // invalid money type
-                                if (!pRole.ReduceMoney(itemtype.Price*amount))
+                                if (!pRole.ReduceMoney((long) itemtype.Price*buyAmount))
                                 {
                                     pRole.Send(ServerString.STR_NOT_ENOUGH_MONEY);
                                     return;
@@ -112,25 +117,25 @@ namespace MsgServer.Network.GameServer.Handlers
                         else if (pMsg.Param4 == 1)
                         {
                             if (goods.Moneytype != 1) return;
-                            if (!pRole.ReduceEmoney(itemtype.EmoneyPrice * pMsg.Param2))
+                            if (!pRole.ReduceEmoney((long) itemtype.EmoneyPrice * buyAmount))
                             {
                                 pRole.Send(ServerString.STR_NOT_ENOUGH_EMONEY);
                                 return;
                             }
-                            amount = (int)pMsg.Param2;
                         }
                         else if (pMsg.Param4 == 2)
                         {
                             if (goods.Moneytype != 1) return;
                             if (itemtype.BoundEmoneyPrice <= 0) return;
 
-                            if (pRole.BoundEmoney < itemtype.BoundEmoneyPrice)
+                            long boundCost = (long) itemtype.BoundEmoneyPrice * buyAmount;
+                            if (pRole.BoundEmoney < boundCost)
                             {
                                 pRole.Send(ServerString.STR_NOT_ENOUGH_EMONEY);
                                 return;
                             }
 
-                            pRole.BoundEmoney -= itemtype.BoundEmoneyPrice;
+                            pRole.BoundEmoney -= (uint) boundCost;
                             monopoly = 3;
                         }
 

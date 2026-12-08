@@ -79,6 +79,7 @@ namespace MsgServer.Network.GameServer.Handlers
                 #region Accept Trade
                 case TradeType.ACCEPT:
                     {
+                        if (pSender.Trade == null) return; // QaBot BUG-002..005: no hay trade abierto
                         pSender.Trade.AcceptTrade(pSender, pMsg);
                         break;
                     }
@@ -86,6 +87,7 @@ namespace MsgServer.Network.GameServer.Handlers
                 #region Add Item
                 case TradeType.ADD_ITEM:
                     {
+                        if (pSender.Trade == null) return; // QaBot BUG-002..005: no hay trade abierto
                         pSender.Trade.AddItem(pMsg.Target, pSender);
                         break;
                     }
@@ -93,6 +95,7 @@ namespace MsgServer.Network.GameServer.Handlers
                 #region Set Money
                 case TradeType.SET_MONEY:
                     {
+                        if (pSender.Trade == null) return; // QaBot BUG-002..005: no hay trade abierto
                         pSender.Trade.AddMoney(pMsg.Target, pSender, pMsg);
                         break;
                     }
@@ -100,6 +103,7 @@ namespace MsgServer.Network.GameServer.Handlers
                 #region Set Conquer Points
                 case TradeType.SET_CONQUER_POINTS:
                     {
+                        if (pSender.Trade == null) return; // QaBot BUG-002..005: no hay trade abierto
                         pSender.Trade.AddEmoney(pMsg.Target, pSender, pMsg);
                         break;
                     }
