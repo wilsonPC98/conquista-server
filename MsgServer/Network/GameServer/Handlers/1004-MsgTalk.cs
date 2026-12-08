@@ -13,6 +13,7 @@ using DB.Entities;
 using DB.Repositories;
 using MsgServer.Structures.Entities;
 using MsgServer.Structures.Interfaces;
+using MsgServer.Structures.Items;
 using MsgServer.Structures.Society;
 using MsgServer.Structures.World;
 using ServerCore.Common;
@@ -52,6 +53,9 @@ namespace MsgServer.Network.GameServer.Handlers
                 }
             }
 
+            // The client prefixes chat text with a tab/space: strip it so commands are detected.
+            if (pMsg.Message != null && pMsg.Message.TrimStart().StartsWith("/"))
+                pMsg.Message = pMsg.Message.TrimStart();
             // Is the message being sent a command for the server?
             if (/*(pClient.Character.IsGm || pClient.Character.IsPm) && */pMsg.Message.StartsWith(@"/"))
             {
@@ -265,6 +269,325 @@ namespace MsgServer.Network.GameServer.Handlers
             pClient.Character.Family.Send(pMsg, pClient.Character.Identity);
         }
 
+        // PM commands: /ninja and /maxpro <trojan|warrior|archer|ninja|monk|water|fire>
+        // Sets profession (master rank), level 140, stats, +12 set, skills and weapon proficiency.
+        // Removes leftover set items (+12 / bless 7 / enchant 255) from the inventory.
+        private static void ClearSetItems(Character pRole)
+        {
+            foreach (var it in pRole.Inventory.Items.Values.Where(x => x.Plus == 12 && x.ReduceDamage == 7 && x.Enchantment == 255).ToList())
+                pRole.Inventory.Remove(it.Identity);
+        }
+
+        // equip=false: only puts the class set (+12) in the inventory, without changing anything else.
+        private static void MaxClass(Character pRole, string cls, bool equip = true)
+        {
+            ushort prof; ushort str, agi, vit, spi;
+            uint head, neck, armor, right, left, ring, boots;
+            ushort[] weaponSkills;
+            ushort[][] magics; // {type, level}
+
+            switch ((cls ?? "").ToLower())
+            {
+                case "trojan":
+                    prof = 15; str = 300; agi = 300; vit = 500; spi = 0;
+                    head = 118309; neck = 120269; armor = 130309; right = 410439; left = 410439; ring = 150269; boots = 160249; // trojan: doble arma
+                    weaponSkills = new ushort[] { 410, 480 };
+                    magics = new[] { new ushort[] { 1110, 0 }, new ushort[] { 1115, 4 }, new ushort[] { 1190, 2 } };
+                    break;
+                case "warrior":
+                    prof = 25; str = 300; agi = 300; vit = 500; spi = 0;
+                    head = 111309; neck = 120269; armor = 131309; right = 561439; left = 900309; ring = 150269; boots = 160249;
+                    weaponSkills = new ushort[] { 561 };
+                    magics = new[] { new ushort[] { 1015, 0 }, new ushort[] { 1020, 0 }, new ushort[] { 1025, 0 }, new ushort[] { 1040, 0 },
+                        new ushort[] { 1045, 4 }, new ushort[] { 1046, 4 }, new ushort[] { 1051, 0 }, new ushort[] { 1320, 2 },
+                        new ushort[] { 10311, 0 } }; // 10311 Perseverance: escudo + arma a dos manos
+                    break;
+                case "archer":
+                    prof = 45; str = 100; agi = 1000; vit = 500; spi = 0;
+                    head = 113309; neck = 120269; armor = 133309; right = 500429; left = 1050002; ring = 150269; boots = 160249;
+                    weaponSkills = new ushort[] { 500 };
+                    magics = new[] { new ushort[] { 8000, 5 }, new ushort[] { 8001, 5 }, new ushort[] { 8002, 0 }, new ushort[] { 9000, 3 } };
+                    break;
+                case "ninja":
+                    prof = 55; str = 100; agi = 1000; vit = 500; spi = 0;
+                    head = 112309; neck = 120269; armor = 135309; right = 601439; left = 601439; ring = 150269; boots = 160249;
+                    weaponSkills = new ushort[] { 601 };
+                    magics = new[] { new ushort[] { 6000, 4 }, new ushort[] { 6001, 4 }, new ushort[] { 6002, 4 }, new ushort[] { 6003, 4 },
+                        new ushort[] { 6004, 0 }, new ushort[] { 6010, 0 }, new ushort[] { 6011, 0 } };
+                    break;
+                case "monk":
+                    prof = 65; str = 100; agi = 300; vit = 500; spi = 0;
+                    head = 143309; neck = 120269; armor = 136309; right = 610439; left = 0; ring = 151269; boots = 160249;
+                    weaponSkills = new ushort[] { 610 };
+                    magics = new[] { new ushort[] { 10390, 0 }, new ushort[] { 10400, 0 }, new ushort[] { 10425, 0 }, new ushort[] { 10430, 0 },
+                        new ushort[] { 10395, 4 }, new ushort[] { 10410, 4 }, new ushort[] { 10415, 4 }, new ushort[] { 10420, 4 },
+                        new ushort[] { 10421, 4 }, new ushort[] { 10422, 4 }, new ushort[] { 10423, 4 }, new ushort[] { 10424, 4 },
+                        new ushort[] { 10381, 4 }, new ushort[] { 10490, 4 } };
+                    break;
+                case "water":
+                case "taoist":
+                    prof = 135; str = 0; agi = 300; vit = 500; spi = 1000;
+                    head = 114309; neck = 121269; armor = 134309; right = 421439; left = 0; ring = 152279; boots = 160249;
+                    weaponSkills = new ushort[] { 421 };
+                    magics = new[] { new ushort[] { 1000, 4 }, new ushort[] { 1005, 4 }, new ushort[] { 1050, 0 }, new ushort[] { 1055, 4 },
+                        new ushort[] { 1075, 4 }, new ushort[] { 1085, 4 }, new ushort[] { 1090, 4 }, new ushort[] { 1095, 4 },
+                        new ushort[] { 1100, 0 }, new ushort[] { 1170, 4 }, new ushort[] { 1175, 4 }, new ushort[] { 1190, 2 },
+                        new ushort[] { 1195, 2 }, new ushort[] { 3090, 5 } };
+                    break;
+                case "fire":
+                    prof = 145; str = 0; agi = 300; vit = 500; spi = 1000;
+                    head = 114309; neck = 121269; armor = 134309; right = 421439; left = 0; ring = 152279; boots = 160249;
+                    weaponSkills = new ushort[] { 421 };
+                    magics = new[] { new ushort[] { 1000, 4 }, new ushort[] { 1005, 4 }, new ushort[] { 1050, 0 }, new ushort[] { 1075, 4 },
+                        new ushort[] { 1085, 4 }, new ushort[] { 1090, 4 }, new ushort[] { 1095, 4 }, new ushort[] { 1100, 0 },
+                        new ushort[] { 1170, 4 }, new ushort[] { 1175, 4 }, new ushort[] { 1190, 2 }, new ushort[] { 1195, 2 },
+                        new ushort[] { 3090, 5 }, new ushort[] { 1001, 3 }, new ushort[] { 1002, 3 }, new ushort[] { 1010, 0 },
+                        new ushort[] { 1120, 3 }, new ushort[] { 1125, 0 }, new ushort[] { 1150, 7 }, new ushort[] { 1160, 3 },
+                        new ushort[] { 1165, 3 }, new ushort[] { 1180, 7 }, new ushort[] { 5001, 0 } };
+                    break;
+                default:
+                    pRole.Send("PM> Use: /maxpro trojan|warrior|archer|ninja|monk|water|fire", ChatTone.TOP_LEFT);
+                    return;
+            }
+
+            if (equip)
+            {
+                pRole.Profession = prof;
+                pRole.Level = ServerKernel.MAX_UPLEVEL;
+                pRole.Experience = 0;
+                pRole.Strength = str;
+                pRole.Agility = agi;
+                pRole.Vitality = vit;
+                pRole.Spirit = spi;
+                pRole.AdditionalPoints = 0;
+                pRole.Silver = 2000000000;
+                pRole.ChangeEmoney(1000000, true);
+            }
+
+            // Skills first: weapons require their weapon proficiency to be equipped.
+            if (equip)
+            {
+                foreach (var m in magics)
+                {
+                    if (!pRole.Magics.Magics.ContainsKey(m[0]))
+                        pRole.Magics.Create(m[0], (byte)m[1]);
+                }
+                foreach (ushort ws in weaponSkills)
+                {
+                    pRole.WeaponSkill.EnsureLevel(ws, 20);
+                }
+            }
+
+            // Remove (delete) whatever is equipped in the slots we are going to fill.
+            if (equip)
+            {
+                // LEFT_HAND primero: al quitar la mano derecha el servidor manda la izquierda a la bolsa.
+                foreach (ItemPosition pos in new[] { ItemPosition.LEFT_HAND, ItemPosition.RIGHT_HAND, ItemPosition.HEADWEAR,
+                    ItemPosition.NECKLACE, ItemPosition.ARMOR, ItemPosition.RING, ItemPosition.BOOTS })
+                    pRole.Equipment.Remove(pos, Equipment.ItemRemoveMethod.DELETE);
+                ClearSetItems(pRole); // borra tambien lo que haya quedado en la bolsa
+            }
+
+            // type, position
+            uint[][] gear =
+            {
+                new uint[] { head, 1 }, new uint[] { neck, 2 }, new uint[] { armor, 3 },
+                new uint[] { right, 4 }, new uint[] { left, 5 }, new uint[] { ring, 6 }, new uint[] { boots, 8 }
+            };
+
+            int equipped = 0, total = 0;
+            string failed = "";
+            foreach (var g in gear)
+            {
+                if (g[0] == 0) continue;
+                total++;
+                DbItemtype info;
+                if (!ServerKernel.Itemtype.TryGetValue(g[0], out info))
+                {
+                    failed += " " + g[0] + "(no existe)";
+                    continue;
+                }
+                bool isArrow = g[0] / 1000 == 1050;
+                var db = new DbItem
+                {
+                    Type = g[0],
+                    PlayerId = pRole.Identity,
+                    Amount = info.AmountLimit,
+                    AmountLimit = info.AmountLimit,
+                    Gem1 = (byte)(isArrow ? 0 : 13),
+                    Gem2 = (byte)(isArrow ? 0 : 13),
+                    Magic3 = (byte)(isArrow ? 0 : 12),
+                    ReduceDmg = (byte)(isArrow ? 0 : 7),
+                    AddLife = (byte)(isArrow ? 0 : 255),
+                    Color = 3,
+                    StackAmount = 1,
+                    Position = 0
+                };
+                var item = new Item(pRole, db);
+                item.Save();
+                if (!pRole.Inventory.Add(item))
+                    continue;
+                if (!equip)
+                {
+                    equipped++; // left in the inventory
+                    continue;
+                }
+                if (pRole.Equipment.Add(item.Identity, (byte)g[1]))
+                    equipped++;
+                else
+                {
+                    failed += " " + info.Name;
+                    pRole.Inventory.Remove(item.Identity); // could not equip: do not leave it in the bag
+                }
+            }
+
+            if (!equip)
+            {
+                pRole.Send(string.Format("PM> {0} set: {1}/{2} items in your bag.", cls, equipped, total), ChatTone.TOP_LEFT);
+                return;
+            }
+            pRole.Equipment.SendEquipedItems();
+            pRole.RecalculateAttributes();
+            pRole.Life = pRole.MaxLife;
+            pRole.Mana = pRole.MaxMana;
+            pRole.Save();
+            pRole.Send(string.Format("PM> {0} Lv{1}: {2}/{3} items equipped.{4}", cls, pRole.Level, equipped, total,
+                failed.Length > 0 ? " FAILED:" + failed : ""), ChatTone.TOP_LEFT);
+        }
+
+        // /maxall: extras al maximo para el personaje actual (garment, talismanes +12, montura +12,
+        // fusta, armadura de montura, botella, VIP 6, todas las subclases 9/9 y halos de top).
+        private static Item CreateMaxItem(Character pRole, uint type, byte gem1, byte gem2, byte plus, byte bless, byte enchant)
+        {
+            DbItemtype info;
+            if (!ServerKernel.Itemtype.TryGetValue(type, out info))
+                return null;
+            var db = new DbItem
+            {
+                Type = type,
+                PlayerId = pRole.Identity,
+                Amount = info.AmountLimit,
+                AmountLimit = info.AmountLimit,
+                Gem1 = gem1,
+                Gem2 = gem2,
+                Magic3 = plus,
+                ReduceDmg = bless,
+                AddLife = enchant,
+                Color = 3,
+                StackAmount = 1,
+                Position = 0
+            };
+            var item = new Item(pRole, db);
+            item.Save();
+            if (!pRole.Inventory.Add(item))
+                return null;
+            return item;
+        }
+
+        private static void MaxExtras(Character pRole)
+        {
+            string ok = "", failed = "";
+
+            // type, posicion, gema1, gema2, plus, bless, enchant
+            uint[][] extras =
+            {
+                new uint[] { 187405, (uint) ItemPosition.GARMENT, 0, 0, 0, 0, 0 },            // ArmorofHolyLight
+                new uint[] { 201009, (uint) ItemPosition.ATTACK_TALISMAN, 103, 103, 12, 0, 0 }, // HeavenFan +12 (2 SuperThunder)
+                new uint[] { 202009, (uint) ItemPosition.DEFENCE_TALISMAN, 123, 123, 12, 0, 0 },// StarTower +12 (2 SuperGlory)
+                new uint[] { 300000, (uint) ItemPosition.STEED, 0, 0, 12, 0, 0 },              // Steed +12
+                new uint[] { 200009, (uint) ItemPosition.STEED_ARMOR, 0, 0, 0, 0, 0 },         // GoldenTiger (armadura de montura)
+                new uint[] { 203009, (uint) ItemPosition.CROP, 0, 0, 12, 0, 0 },               // RidingCrop +12
+                new uint[] { 2100245, (uint) ItemPosition.BOTTLE, 0, 0, 0, 0, 0 }              // HolyPhoenixCup
+            };
+
+            foreach (var e in extras)
+            {
+                var pos = (ItemPosition) e[1];
+                Item old;
+                if (pRole.Equipment.Items.TryGetValue(pos, out old))
+                    pRole.Equipment.Remove(pos, Equipment.ItemRemoveMethod.DELETE); // no se guarda en la bolsa
+
+                Item item = CreateMaxItem(pRole, e[0], (byte) e[2], (byte) e[3], (byte) e[4], (byte) e[5], (byte) e[6]);
+                if (item == null)
+                {
+                    failed += " " + e[0];
+                    continue;
+                }
+                if (pRole.Equipment.Add(item.Identity, (byte) e[1]))
+                    ok += " " + item.Itemtype.Name;
+                else
+                {
+                    failed += " " + item.Itemtype.Name;
+                    pRole.Inventory.Remove(item.Identity);
+                }
+            }
+
+            // Segunda reencarnacion (+10 de Battle Power)
+            if (pRole.Metempsychosis < 2)
+                pRole.Metempsychosis = 2;
+
+            // VIP 6 (se guarda en la cuenta)
+            try
+            {
+                pRole.Owner.VipLevel = 6;
+                var repo = new AccountRepository();
+                DbAccount acc = repo.SearchByIdentity(pRole.Owner.AccountIdentity);
+                if (acc != null)
+                {
+                    acc.Vip = 6;
+                    repo.SaveOrUpdate(acc);
+                }
+                pRole.UpdateClient(ClientUpdateType.VIP_LEVEL, (byte) 6, false);
+                pRole.Send(new MsgVipFunctionValidNotify());
+            }
+            catch (Exception ex)
+            {
+                failed += " VIP(" + ex.Message + ")";
+            }
+
+            // Subclases: todas aprendidas, nivel 9 y fase 9
+            foreach (SubClasses sc in new[] { SubClasses.MARTIAL_ARTIST, SubClasses.WARLOCK, SubClasses.CHI_MASTER,
+                SubClasses.SAGE, SubClasses.APOTHECARY, SubClasses.PERFORMER, SubClasses.WRANGLER })
+            {
+                if (!pRole.SubClass.Professions.ContainsKey(sc))
+                    pRole.SubClass.Create(sc);
+                ISubclass sub;
+                if (pRole.SubClass.Professions.TryGetValue(sc, out sub))
+                {
+                    sub.Level = 9;
+                    sub.Promotion = 9;
+                    pRole.SubClass.Save(sub);
+                }
+            }
+            pRole.SubClass.SendAll();
+            pRole.SubClass.LearnAll();
+
+            // Halos de top (1 dia): clase del personaje + top guild + PK mensual
+            int classHalo = 0;
+            switch (pRole.Profession / 10)
+            {
+                case 1: classHalo = Core.Common.Enums.FlagInt.TOP_TRO; break;
+                case 2: classHalo = Core.Common.Enums.FlagInt.TOP_WARRIOR; break;
+                case 4: classHalo = Core.Common.Enums.FlagInt.TOP_ARCHER; break;
+                case 5: classHalo = Core.Common.Enums.FlagInt.TOP_NINJA; break;
+                case 13: classHalo = Core.Common.Enums.FlagInt.TOP_WATER; break;
+                case 14: classHalo = Core.Common.Enums.FlagInt.TOP_FIRE; break;
+            }
+            const int HALO_SECS = 86400;
+            if (classHalo != 0)
+                pRole.AttachStatus(pRole, classHalo, 0, HALO_SECS, 0, 0, pRole.Identity);
+            pRole.AttachStatus(pRole, Core.Common.Enums.FlagInt.TOP_GUILD, 0, HALO_SECS, 0, 0, pRole.Identity);
+            pRole.AttachStatus(pRole, Core.Common.Enums.FlagInt.MONTH_PK, 0, HALO_SECS, 0, 0, pRole.Identity);
+
+            pRole.Equipment.SendEquipedItems();
+            pRole.RecalculateAttributes();
+            pRole.Life = pRole.MaxLife;
+            pRole.Mana = pRole.MaxMana;
+            pRole.Save();
+            pRole.Send("PM> maxall OK:" + ok + " | VIP 6 | subclases 9/9 | halos" +
+                (failed.Length > 0 ? " | FAILED:" + failed : ""), ChatTone.TOP_LEFT);
+        }
+
         public static void PerformCommand(Client pClient, MsgTalk pMsg)
         {
             try
@@ -312,9 +635,23 @@ namespace MsgServer.Network.GameServer.Handlers
                         #region Attach Status
                         case "/attachstatus":
                             {
+                                // Numero = el de ini/statuseffect.ini del cliente (bit N). El servidor usa N+1.
+                                // /attachstatus <numero> [segundos]   (por defecto 3600 = 1 hora)
                                 if (command.Length < 2) return;
-                                byte status = byte.Parse(command[1]);
-                                pRole.AttachStatus(pRole, status, 0, 30, 0, 0, pRole.Identity);
+                                string[] ap = command[1].Trim().Split(' ');
+                                int status = int.Parse(ap[0]) + 1;
+                                int secs = 3600;
+                                if (command.Length > 2) int.TryParse(command[2].Trim(), out secs);
+                                else if (ap.Length > 1) int.TryParse(ap[1], out secs);
+                                pRole.DetachStatus(status);
+                                bool okStatus = pRole.AttachStatus(pRole, status, 0, secs, 0, 0, pRole.Identity);
+                                pRole.Send(string.Format("PM> attachstatus {0} ({1}s): {2}", ap[0], secs, okStatus ? "OK" : "FAILED"), ChatTone.TOP_LEFT);
+                                break;
+                            }
+                        case "/detachstatus":
+                            {
+                                if (command.Length < 2) return;
+                                pRole.DetachStatus(int.Parse(command[1].Trim()) + 1);
                                 break;
                             }
                         #endregion
@@ -805,6 +1142,190 @@ namespace MsgServer.Network.GameServer.Handlers
                                     return;
 
                                 pClient.Character.SetProfession(ushort.Parse(command[1]));
+                                break;
+                            }
+                        #endregion
+                        #region Class set to bag / clear set items
+                        case "/setpro":
+                            {
+                                MaxClass(pClient.Character, command.Length > 1 ? command[1].Trim() : "", false);
+                                break;
+                            }
+                        case "/clearset":
+                            {
+                                ClearSetItems(pClient.Character);
+                                pClient.Character.Send("PM> Set items removed from your bag.", ChatTone.TOP_LEFT);
+                                break;
+                            }
+                        #endregion
+                        #region Max Class
+                        case "/maxpro":
+                            {
+                                MaxClass(pClient.Character, command.Length > 1 ? command[1].Trim() : "");
+                                break;
+                            }
+                        #endregion
+                        #region Garments (disfraces)
+                        case "/garments":
+                            {
+                                // /garments 1, /garments 2, ... pone en la bolsa una pagina de disfraces (uno por nombre).
+                                Character me = pClient.Character;
+                                var list = ServerKernel.Itemtype.Values
+                                    .Where(x => x.Type / 1000 >= 181 && x.Type / 1000 <= 199)
+                                    .GroupBy(x => x.Name).Select(g => g.OrderBy(x => x.Type).First())
+                                    .OrderBy(x => x.Type).ToList();
+                                int page = 1;
+                                if (command.Length > 1) int.TryParse(command[1].Trim(), out page);
+                                int space = me.Inventory.RemainingSpace();
+                                if (space <= 0)
+                                {
+                                    me.Send("PM> garments: la bolsa esta llena. Usa /clearset o vacia la bolsa.", ChatTone.TOP_LEFT);
+                                    break;
+                                }
+                                int perPage = space;
+                                int pages = (list.Count + perPage - 1) / perPage;
+                                if (page < 1) page = 1;
+                                int added = 0;
+                                foreach (var gt in list.Skip((page - 1) * perPage).Take(perPage))
+                                    if (CreateMaxItem(me, gt.Type, 0, 0, 0, 0, 0) != null)
+                                        added++;
+                                me.Send(string.Format("PM> garments: {0} disfraces en la bolsa (pagina {1} de {2}, total {3}).",
+                                    added, page, pages, list.Count), ChatTone.TOP_LEFT);
+                                break;
+                            }
+                        case "/cleargarments":
+                            {
+                                Character me = pClient.Character;
+                                foreach (var it in me.Inventory.Items.Values.Where(x => x.Type / 1000 >= 181 && x.Type / 1000 <= 199).ToList())
+                                    me.Inventory.Remove(it.Identity);
+                                me.Send("PM> Disfraces borrados de la bolsa.", ChatTone.TOP_LEFT);
+                                break;
+                            }
+                        #endregion
+                        #region Max Guild
+                        case "/maxguild":
+                            {
+                                // /maxguild NombreDelGuild -> crea el guild (si no tienes) y lo pone al maximo:
+                                // 5 arsenales con 10.000.000+ de donacion (3 BP cada uno = 15 BP), fondos 2.000.000.000.
+                                Character me = pClient.Character;
+                                if (me.Syndicate == null)
+                                {
+                                    if (command.Length < 2)
+                                    {
+                                        me.Send("PM> Use: /maxguild NombreDelGuild", ChatTone.TOP_LEFT);
+                                        break;
+                                    }
+                                    me.CreateSyndicate(command[1].Trim(), 0);
+                                    if (me.Syndicate == null)
+                                    {
+                                        me.Send("PM> maxguild FAILED: no se pudo crear el guild (nombre invalido o ya usado).", ChatTone.TOP_LEFT);
+                                        break;
+                                    }
+                                }
+                                else if (me.SyndicateMember == null || me.SyndicateMember.Position != SyndicateRank.GUILD_LEADER)
+                                {
+                                    me.Send("PM> maxguild FAILED: debes ser el lider del guild.", ChatTone.TOP_LEFT);
+                                    break;
+                                }
+
+                                Syndicate syn = me.Syndicate;
+                                syn.SilverDonation = 2000000000;
+                                if (syn.Arsenal == null) syn.Arsenal = new Arsenal(syn);
+
+                                // 5 arsenales; cada uno con 8 items Super +12 (2 SDG) = ~10.900.000 de donacion -> 3 BP
+                                uint[][] poles =
+                                {
+                                    new uint[] { (uint) TotemPoleType.TOTEM_HEADGEAR, 118309 },
+                                    new uint[] { (uint) TotemPoleType.TOTEM_ARMOR, 130309 },
+                                    new uint[] { (uint) TotemPoleType.TOTEM_WEAPON, 410439 },
+                                    new uint[] { (uint) TotemPoleType.TOTEM_NECKLACE, 120269 },
+                                    new uint[] { (uint) TotemPoleType.TOTEM_RING, 150269 }
+                                };
+                                int inscribed = 0;
+                                foreach (var pl in poles)
+                                {
+                                    var type = (TotemPoleType) pl[0];
+                                    syn.Arsenal.ForceOpen(type);
+                                    TotemPole pole;
+                                    if (!syn.Arsenal.Poles.TryGetValue(type, out pole))
+                                        continue;
+                                    int have = pole.Items.Values.Count(x => x.PlayerIdentity == me.Identity);
+                                    DbItemtype info;
+                                    if (!ServerKernel.Itemtype.TryGetValue(pl[1], out info))
+                                        continue;
+                                    for (int i = have; i < 8; i++)
+                                    {
+                                        // Item sin dueno en la bolsa: solo existe para el arsenal del guild.
+                                        var db = new DbItem
+                                        {
+                                            Type = pl[1], PlayerId = 0, Amount = info.AmountLimit, AmountLimit = info.AmountLimit,
+                                            Gem1 = 13, Gem2 = 13, Magic3 = 12, ReduceDmg = 7, AddLife = 255,
+                                            Color = 3, StackAmount = 1, Position = 0
+                                        };
+                                        var it = new Item(me, db);
+                                        it.Save();
+                                        if (syn.Arsenal.ForceInscribe(it, me))
+                                            inscribed++;
+                                    }
+                                }
+                                syn.Arsenal.UpdatePoles();
+                                syn.Arsenal.SendBattlePower();
+                                syn.Arsenal.SendArsenal(me);
+                                me.RecalculateAttributes();
+                                me.Send(string.Format("PM> Guild {0}: {1} items en el arsenal, BP del guild {2} (te toca {3}), fondos {4}.",
+                                    syn.Name, inscribed, syn.Arsenal.BattlePower, syn.Arsenal.SharedBattlePower(me), syn.SilverDonation),
+                                    ChatTone.TOP_LEFT);
+                                break;
+                            }
+                        #endregion
+                        #region Max Clan
+                        case "/maxclan":
+                            {
+                                // /maxclan NombreDelClan  -> crea el clan (si no tienes) y lo pone al maximo:
+                                // nivel 5, torre de BP 4 y 2.000.000.000 de fondos.
+                                Character me = pClient.Character;
+                                if (me.Family == null)
+                                {
+                                    if (command.Length < 2)
+                                    {
+                                        me.Send("PM> Use: /maxclan NombreDelClan", ChatTone.TOP_LEFT);
+                                        break;
+                                    }
+                                    string clanName = command[1].Trim();
+                                    if (!me.CreateFamily(clanName, 0, 0) || me.Family == null)
+                                    {
+                                        me.Send("PM> maxclan FAILED: no se pudo crear el clan '" + clanName + "' (nombre invalido o ya usado).", ChatTone.TOP_LEFT);
+                                        break;
+                                    }
+                                }
+                                else if (me.FamilyMember == null || me.FamilyMember.Position != FamilyRank.CLAN_LEADER)
+                                {
+                                    me.Send("PM> maxclan FAILED: debes ser el lider del clan.", ChatTone.TOP_LEFT);
+                                    break;
+                                }
+                                me.Family.Level = 5;
+                                me.Family.BpTower = 4;
+                                me.Family.MoneyFunds = 2000000000;
+                                me.Family.Save();
+                                me.Family.SendFamily(me);
+                                me.Send(string.Format("PM> Clan {0}: nivel {1}, torre BP {2}, fondos {3}.", me.Family.Name,
+                                    me.Family.Level, me.Family.BpTower, me.Family.MoneyFunds), ChatTone.TOP_LEFT);
+                                break;
+                            }
+                        #endregion
+                        #region Max All (extras al maximo)
+                        case "/maxall":
+                            {
+                                if (command.Length > 1)
+                                    MaxClass(pClient.Character, command[1].Trim());
+                                MaxExtras(pClient.Character);
+                                break;
+                            }
+                        #endregion
+                        #region Max Ninja
+                        case "/ninja":
+                            {
+                                MaxClass(pClient.Character, "ninja");
                                 break;
                             }
                         #endregion

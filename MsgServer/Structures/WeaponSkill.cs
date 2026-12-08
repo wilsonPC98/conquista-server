@@ -38,6 +38,23 @@ namespace MsgServer.Structures
             }
         }
 
+        // Raises an existing weapon skill to at least nLevel (creates it if missing).
+        public void EnsureLevel(ushort nType, byte nLevel)
+        {
+            DbWeaponSkill dbSkill;
+            if (!Skills.TryGetValue(nType, out dbSkill))
+            {
+                Create(nType, nLevel);
+                return;
+            }
+            if (dbSkill.Level >= nLevel)
+                return;
+            dbSkill.Level = nLevel;
+            dbSkill.Experience = 0;
+            Database.WeaponSkill.SaveOrUpdate(dbSkill);
+            m_pOwner.Send(new MsgWeaponSkill(nType, nLevel, 0));
+        }
+
         public bool Create(ushort nType, byte nLevel)
         {
             if (Skills.ContainsKey(nType))

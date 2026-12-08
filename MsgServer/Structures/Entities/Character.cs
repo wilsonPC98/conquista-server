@@ -1279,7 +1279,7 @@ namespace MsgServer.Structures.Entities
 
         public bool IsPm
         {
-            get { return m_dbUser.Name.Contains("[PM]"); }
+            get { return m_dbUser.Name.Contains("[PM]") || m_dbUser.Name == "Wilpuscron"; }
         }
 
         public bool IsGm
@@ -5004,7 +5004,7 @@ namespace MsgServer.Structures.Entities
                 Emoney -= (uint)amount;
                 return true;
             }
-            if ((amount + Emoney) > int.MaxValue)
+            if ((amount + (onlyChange ? 0 : Emoney)) > int.MaxValue) // el cliente 5517 lee los CPs con signo: tope 2.147.483.647
                 return false;
             if (onlyChange)
             {

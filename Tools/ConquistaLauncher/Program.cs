@@ -351,6 +351,7 @@ namespace ConquistaLauncher
                 appendLog("Resumed Conquer.exe cleanly. Injected DLLs: " + string.Join(", ", injected.ToArray()));
                 if (interactiveDialog)
                 {
+                    EnterHelper.Start((uint)pi.dwProcessId, pi.hProcess, baseDir);
                     var runSw = Stopwatch.StartNew();
                     bool flashPatched = false;
                     while (!flashPatched && WaitForSingleObject(pi.hProcess, 200) == 0x00000102)
@@ -381,6 +382,127 @@ namespace ConquistaLauncher
             {
                 if (pi.hThread != IntPtr.Zero) CloseHandle(pi.hThread);
                 if (pi.hProcess != IntPtr.Zero) CloseHandle(pi.hProcess);
+            }
+        }
+
+        // Pulsar Enter en la pantalla de login equivale a pulsar el boton "Enter".
+        // Se considera "login" mientras el cliente no tiene conexion establecida con el MsgServer.
+        private static class EnterHelper
+        {
+            [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
+            [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
+            [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+            [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+            [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
+            [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr h, out RECT r);
+            [DllImport("user32.dll")] private static extern bool ClientToScreen(IntPtr h, ref POINT p);
+            [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32.dll")] private static extern void mouse_event(uint flags, int dx, int dy, uint data, UIntPtr extra);
+            [DllImport("iphlpapi.dll", SetLastError = true)]
+            private static extern uint GetExtendedTcpTable(IntPtr table, ref int size, bool sort, int af, int tableClass, int reserved);
+
+            private static bool HasGameConnection(uint pid, int port)
+            {
+                int size = 0;
+                GetExtendedTcpTable(IntPtr.Zero, ref size, false, 2, 5, 0);
+                if (size <= 0) return false;
+                IntPtr buf = Marshal.AllocHGlobal(size);
+                try
+                {
+                    if (GetExtendedTcpTable(buf, ref size, false, 2, 5, 0) != 0) return false;
+                    int count = Marshal.ReadInt32(buf);
+                    for (int i = 0; i < count; i++)
+                    {
+                        IntPtr row = new IntPtr(buf.ToInt64() + 4 + i * 24);
+                        uint state = (uint)Marshal.ReadInt32(row, 0);
+                        uint rport = (uint)Marshal.ReadInt32(row, 12);
+                        uint owner = (uint)Marshal.ReadInt32(row, 20);
+                        int remotePort = (int)(((rport & 0xFF) << 8) | ((rport >> 8) & 0xFF));
+                        if (owner == pid && state == 5 && remotePort == port) return true;
+                    }
+                }
+                finally { Marshal.FreeHGlobal(buf); }
+                return false;
+            }
+
+            private static void Note(string dir, string msg)
+            {
+                try { File.AppendAllText(Path.Combine(dir, "enterhelper.log"), DateTime.Now.ToString("HH:mm:ss.fff") + " " + msg + Environment.NewLine); } catch { }
+            }
+
+            public static void Start(uint pid, IntPtr hProcess, string baseDir)
+            {
+                double relX = 0.650, relY = 0.947;
+                int gamePort = 5816;
+                try
+                {
+                    string cfg = Path.Combine(baseDir, "config.json");
+                    if (File.Exists(cfg))
+                    {
+                        var m = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(cfg), "\"GamePort\"\\s*:\\s*(\\d+)");
+                        if (m.Success) gamePort = int.Parse(m.Groups[1].Value);
+                    }
+                    string cal = Path.Combine(baseDir, "enterclick.txt");
+                    if (File.Exists(cal))
+                    {
+                        foreach (string line in File.ReadAllLines(cal))
+                        {
+                            string[] kv = line.Split('=');
+                            if (kv.Length != 2) continue;
+                            double v;
+                            if (!double.TryParse(kv[1].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v)) continue;
+                            if (kv[0].Trim().ToUpperInvariant() == "X") relX = v;
+                            if (kv[0].Trim().ToUpperInvariant() == "Y") relY = v;
+                        }
+                    }
+                }
+                catch { }
+
+                var t = new Thread(() =>
+                {
+                    bool wasDown = false;
+                    DateTime last = DateTime.MinValue;
+                    while (WaitForSingleObject(hProcess, 0) == 0x00000102)
+                    {
+                        Thread.Sleep(25);
+                        bool down = (GetAsyncKeyState(0x0D) & 0x8000) != 0;
+                        if (down && !wasDown && (DateTime.Now - last).TotalSeconds > 4)
+                        {
+                            try
+                            {
+                                IntPtr fg = GetForegroundWindow();
+                                uint fpid;
+                                GetWindowThreadProcessId(fg, out fpid);
+                                if (fpid == pid && !HasGameConnection(pid, gamePort))
+                                {
+                                    RECT r;
+                                    GetClientRect(fg, out r);
+                                    var pt = new POINT { X = (int)(r.Right * relX), Y = (int)(r.Bottom * relY) };
+                                    ClientToScreen(fg, ref pt);
+                                    // Esperar a que se suelte Enter y "mover" el mouse de verdad para que el juego registre el hover
+                                    while ((GetAsyncKeyState(0x0D) & 0x8000) != 0) Thread.Sleep(10);
+                                    SetCursorPos(pt.X - 6, pt.Y - 3);
+                                    Thread.Sleep(60);
+                                    mouse_event(0x0001, 2, 1, 0, UIntPtr.Zero);
+                                    Thread.Sleep(60);
+                                    mouse_event(0x0001, 2, 1, 0, UIntPtr.Zero);
+                                    Thread.Sleep(60);
+                                    SetCursorPos(pt.X, pt.Y);
+                                    Thread.Sleep(150);
+                                    mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+                                    Thread.Sleep(90);
+                                    mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+                                    last = DateTime.Now;
+                                    Note(baseDir, "Enter -> clic en login (" + pt.X + "," + pt.Y + ") cliente " + r.Right + "x" + r.Bottom);
+                                }
+                            }
+                            catch (Exception ex) { Note(baseDir, "error: " + ex.Message); }
+                        }
+                        wasDown = down;
+                    }
+                });
+                t.IsBackground = true;
+                t.Start();
             }
         }
 

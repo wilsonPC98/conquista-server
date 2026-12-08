@@ -615,7 +615,7 @@ namespace MsgServer.Network.GameServer.Handlers
                             {
                                 pClient.Character.Family = pFamily;
                                 pClient.Character.FamilyMember = pFamily.Members.Values.FirstOrDefault(x => x.Identity == pClient.Character.Identity);
-                                pClient.Character.FamilyIdentity = pClient.Character.FamilyIdentity;
+                                pClient.Character.FamilyIdentity = pFamily.Identity; // antes se asignaba a si mismo (quedaba en 0) y el clan no se veia
                                 pClient.Character.FamilyPosition = pClient.Character.FamilyMember.Position;
                                 pClient.Character.FamilyName = pClient.Character.Family.Name;
                                 pClient.Character.SetNames();

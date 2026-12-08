@@ -206,6 +206,30 @@ namespace MsgServer.Structures.Society
                 SendBattlePower();
         }
 
+        // Usado por /maxguild: abre un arsenal sin cobrar ni limite diario.
+        public bool ForceOpen(TotemPoleType pType)
+        {
+            if (Poles.ContainsKey(pType)) return true;
+            return OpenArsenal(pType);
+        }
+
+        // Usado por /maxguild: inscribe un item que no esta en la bolsa del jugador.
+        public bool ForceInscribe(Item pItem, Character pUser)
+        {
+            TotemPoleType pType = GetArsenalType(pItem);
+            if (pType == TotemPoleType.TOTEM_NONE || !Poles.ContainsKey(pType))
+                return false;
+            var totem = new Totem(pItem, pUser);
+            if (!Poles[pType].Items.TryAdd(pItem.Identity, totem))
+                return false;
+            pItem.Inscribed = true;
+            pItem.Save();
+            totem.Save();
+            if (pUser.SyndicateMember != null)
+                pUser.SyndicateMember.ArsenalDonation += totem.Donation();
+            return true;
+        }
+
         private bool OpenArsenal(TotemPoleType pType)
         {
             Owner.LastTotemOpen = uint.Parse(DateTime.Now.ToString("yyyyMMdd"));

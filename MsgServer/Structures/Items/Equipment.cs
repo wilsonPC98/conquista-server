@@ -694,7 +694,11 @@ namespace MsgServer.Structures.Items
                 trash.Save();
             }
             else
+            {
                 updateItem.Delete();
+                // Sin esto el cliente muestra el item borrado en la bolsa hasta reconectar.
+                m_pOwner.Send(new MsgItem { Action = ItemAction.REMOVE, Identity = updateItem.Identity });
+            }
 
             trash = null;
             updateItem = null;
