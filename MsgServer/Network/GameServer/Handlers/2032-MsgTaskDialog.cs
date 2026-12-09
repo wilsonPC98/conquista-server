@@ -31,7 +31,14 @@ namespace MsgServer.Network.GameServer.Handlers
 
             byte controlId = pMsg.OptionId;
 
-            if (pUser.Map.GameObjects.TryGetValue(pMsg.TaskId, out IScreenObject interactedNpc) || ServerKernel.Maps[5000].GameObjects.TryGetValue(pMsg.TaskId, out interactedNpc))
+            if (pUser.Map.GameObjects.TryGetValue(pMsg.TaskId, out IScreenObject interactedNpc))
+            {
+                // QaBot npc_movement: no se puede dialogar ni ejecutar opciones de un NPC fuera de pantalla.
+                if (!Calculations.InScreen(interactedNpc.MapX, interactedNpc.MapY, pUser.MapX, pUser.MapY))
+                    return;
+                pUser.InteractingNpc = interactedNpc;
+            }
+            else if (ServerKernel.Maps[5000].GameObjects.TryGetValue(pMsg.TaskId, out interactedNpc))
             {
                 pUser.InteractingNpc = interactedNpc;
             }
