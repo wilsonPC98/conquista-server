@@ -153,6 +153,7 @@ namespace MsgServer.Structures
                         await Task.Delay(StepDelayMs);
                         if (me.MapIdentity != mapId) { Report(me, false, label + ": no pude entrar al mapa", ref ok, ref fail); continue; }
 
+                        me.Elevation = me.Map[me.MapX, me.MapY].Elevation;
                         var path = FindJumpPath(me.Map, me.MapX, me.MapY, (int)pw.PasswayIndex, 150000);
                         if (path == null) { Say(me, $"[AUTOTEST] {label}: SIN CAMINO tras aparecer en {me.MapX},{me.MapY} (info)"); skip++; continue; }
 
@@ -265,17 +266,13 @@ namespace MsgServer.Structures
             return jumps;
         }
 
+        /// <summary>Misma regla que el servidor en JUMP: distancia euclidiana entera y SampleElevation.</summary>
         private static bool LineOk(Map m, (int X, int Y) a, (int X, int Y) b)
         {
-            int dist = Math.Max(Math.Abs(b.X - a.X), Math.Abs(b.Y - a.Y));
-            if (dist == 0) return true;
             int dX = b.X - a.X, dY = b.Y - a.Y;
-            for (int i = 1; i <= dist; i++)
-            {
-                int x = a.X + (int)((double)(i * dX) / dist);
-                int y = a.Y + (int)((double)(i * dY) / dist);
-                if (!Walkable(m, x, y)) return false;
-            }
+            int dist = (int)Math.Sqrt(dX * dX + dY * dY);
+            if (dist == 0) return true;
+            if (!Walkable(m, b.X, b.Y)) return false;
             return m.SampleElevation(dist, (ushort)a.X, (ushort)a.Y, dX, dY, m[a.X, a.Y].Elevation);
         }
     }
