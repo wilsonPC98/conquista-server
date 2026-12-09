@@ -33,6 +33,12 @@ namespace MsgServer.Network.GameServer.Handlers
                 #region 1 - Buy
                 case ItemAction.BUY:
                     {
+                        try
+                        {
+                            byte[] rawBuy = pMsg;
+                            ServerKernel.Log.SaveLog("[BUY-RAW] " + System.BitConverter.ToString(rawBuy) + " shop=" + pMsg.Identity + " type=" + pMsg.Param1 + " p2=" + pMsg.Param2 + " p3=" + pMsg.Param3 + " p4=" + pMsg.Param4, true, "autotest", LogType.MESSAGE);
+                        }
+                        catch { }
                         IScreenObject test = null; // just something temporary
                         GameNpc pNpc = null; // only Game Npcs are allowed to sell items :) Dynamic NPCs will not
                         bool isHonor = false;
@@ -81,7 +87,10 @@ namespace MsgServer.Network.GameServer.Handlers
                         // porque Inventory.Create genera un solo item con esa cantidad.
                         uint buyAmount = pMsg.Param2 == 0 ? 1u : pMsg.Param2;
                         if (buyAmount > stack)
+                        {
+                            pRole.Send(string.Format("Cantidad {0} supera la pila maxima ({1}) de este item.", buyAmount, stack));
                             return;
+                        }
                         if (pRole.Inventory.IsFull || pRole.Inventory.RemainingSpace()*stack < buyAmount)
                         {
                             pRole.Send(ServerString.STR_INVENTORY_FULL);
