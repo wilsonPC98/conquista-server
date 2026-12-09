@@ -243,10 +243,10 @@ namespace MsgServer.Structures.Items
                 {
                     if (m_pOwner.Map.IsChgMapDisable())
                         return false;
-                    m_pOwner.Inventory.Remove(item.Identity);
+                    ConsumeOne(item);
                 }
                 else if (item.Type/1000 == 1060)
-                    m_pOwner.Inventory.Remove(item.Identity);
+                    ConsumeOne(item);
 
                 m_pOwner.TaskItem = item;
                 m_pOwner.GameAction.ProcessAction(item.Itemtype.IdAction, m_pOwner, null, item, null);
@@ -902,6 +902,18 @@ namespace MsgServer.Structures.Items
                 pItem = null;
                 return false;
             }
+        }
+        /// <summary>Gasta una unidad del item: si esta apilado baja la cantidad, si no lo borra.</summary>
+        private void ConsumeOne(Item item)
+        {
+            if (item.StackAmount > 1)
+            {
+                item.StackAmount--;
+                m_pOwner.Send(item.InformationPacket(true));
+                item.Save();
+            }
+            else
+                m_pOwner.Inventory.Remove(item.Identity);
         }
     }
 }

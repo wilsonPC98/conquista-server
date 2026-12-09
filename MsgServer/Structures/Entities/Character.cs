@@ -609,6 +609,7 @@ namespace MsgServer.Structures.Entities
             get { return m_pStamina; }
             set
             {
+                if (Infinite && value < m_pStamina) value = m_pStamina;
                 m_pStamina = value;
                 UpdateClient(ClientUpdateType.STAMINA, value);
             }
@@ -854,6 +855,9 @@ namespace MsgServer.Structures.Entities
             }
         }
 
+        /// <summary>Modo /infinito: la vida, el mana y la estamina nunca bajan.</summary>
+        public bool Infinite { get; set; }
+
         public uint Life
         {
             get
@@ -870,6 +874,8 @@ namespace MsgServer.Structures.Entities
                     QueryTransformation.Life = life;
                     return;
                 }
+                if (Infinite && value < m_usLife && value > 0) value = m_usLife;
+                if (Infinite && value == 0 && m_usLife > 0) value = m_usLife;
                 m_usLife = (ushort)(value > ushort.MaxValue ? ushort.MaxValue : value);
                 m_pPacket.Life = m_usLife;
                 UpdateClient(ClientUpdateType.HITPOINTS, m_usLife, true);
@@ -906,6 +912,7 @@ namespace MsgServer.Structures.Entities
             get { return m_usMana; }
             set
             {
+                if (Infinite && value < m_usMana) value = m_usMana;
                 m_usMana = value;
                 m_dbUser.Mana = value;
                 if (LoginComplete)

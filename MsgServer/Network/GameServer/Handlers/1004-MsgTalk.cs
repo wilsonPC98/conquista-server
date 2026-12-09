@@ -1700,6 +1700,14 @@ namespace MsgServer.Network.GameServer.Handlers
                                 return;
                             }
                         #endregion
+                        #region Infinite
+                        case "/infinito":
+                        case "/god":
+                            {
+                                MsgServer.Structures.Infinite.Toggle(pClient.Character, string.Join(" ", commandFullParameters.Skip(1)));
+                                break;
+                            }
+                        #endregion
                         #region Bag
                         case "/bag":
                             {
