@@ -35,6 +35,17 @@ namespace MsgServer.Structures
                 Say(me, "[AUTOTEST] Ya esta corriendo. Usa /autotest stop para detenerlo.");
                 return;
             }
+            if (args == "mall")
+            {
+                Running[me.Identity] = true;
+                Task.Run(async () =>
+                {
+                    try { await RunMallAsync(me); }
+                    catch (Exception ex) { Say(me, "[AUTOTEST] Error mall: " + ex.Message); try { ServerKernel.Log.SaveLog(ex.ToString(), true, "autotest", LogType.EXCEPTION); } catch { } }
+                    finally { Running[me.Identity] = false; }
+                });
+                return;
+            }
             if (args == "shop")
             {
                 Running[me.Identity] = true;
@@ -354,6 +365,132 @@ namespace MsgServer.Structures
             me.Screen.Clear();
             me.Screen.LoadSurroundings();
             Say(me, $"[AUTOTEST] TIENDA FIN: OK={ok} FALLO={fail} SALTADAS={skip}. CPs y oro restaurados (CPs {startEmoney}).");
+        }
+
+        private static int StackOf(Character me, uint type)
+        {
+            return me.Inventory.Items.Values.Where(i => i.Type == type).Sum(i => (int)i.StackAmount);
+        }
+
+        private static void RemoveNew(Character me, HashSet<uint> keep)
+        {
+            foreach (var i in me.Inventory.Items.Values.Where(i => !keep.Contains(i.Identity)).ToList())
+                me.Inventory.Remove(i.Identity);
+        }
+
+        /// <summary>/autotest mall: simula las compras manuales de TODO el Shopping Mall (2888): 1 unidad, cantidad maxima y bolsa llena.</summary>
+        private static async Task RunMallAsync(Character me)
+        {
+            Say(me, "[AUTOTEST] Mall: inicio. Compra cada item del Mall (1 unidad, pila maxima y bolsa llena). Tus items no se tocan; CPs se restauran al final.");
+            uint startEmoney = me.Emoney;
+            int ok = 0, fail = 0, skip = 0;
+            var keep = new HashSet<uint>(me.Inventory.Items.Keys);
+            int free0 = me.Inventory.RemainingSpace();
+            if (free0 < 2)
+            {
+                Say(me, $"[AUTOTEST] Mall: necesito al menos 2 casillas libres en la bolsa (hay {free0}). Usa /clearbag y repite.");
+                return;
+            }
+
+            try
+            {
+                me.Emoney = 1000000000;
+                var types = ServerKernel.Goods.Values.Where(g => g.OwnerIdentity == 2888).Select(g => g.Itemtype).Distinct().OrderBy(t => t).ToList();
+                Say(me, $"[AUTOTEST] Mall: {types.Count} items distintos en cq_goods de la tienda 2888.");
+
+                foreach (uint type in types)
+                {
+                    if (!Active(me)) break;
+                    if (!ServerKernel.Itemtype.TryGetValue(type, out var it)) { Say(me, $"[AUTOTEST] item {type}: no existe en cq_itemtype (info)"); skip++; continue; }
+                    string label = $"{type} {it.Name}";
+                    try
+                    {
+                        // A) 1 unidad
+                        uint cpBefore = me.Emoney; int sBefore = StackOf(me, type);
+                        Handlers.HandleItem(me, new MsgItem { Identity = 2888, Action = ItemAction.BUY, Param1 = type, Param2 = 1, Param4 = 1 });
+                        await Task.Delay(30);
+                        uint paid = cpBefore - me.Emoney; int got = StackOf(me, type) - sBefore;
+                        bool good = got == 1 && paid == it.EmoneyPrice;
+                        Report(me, good, $"{label} x1: precio {it.EmoneyPrice}, cobro {paid}, recibidos {got}" + (good ? "" : (got == 0 && paid == 0 ? " (compra ignorada)" : got == 0 ? " (COBRO SIN ITEM)" : " (cantidad/precio incorrectos)")), ref ok, ref fail);
+                        RemoveNew(me, keep);
+
+                        // B) cantidad maxima de pila
+                        uint stack = it.StackLimit > 1 ? it.StackLimit : 1u;
+                        if (stack > 1)
+                        {
+                            cpBefore = me.Emoney; sBefore = StackOf(me, type);
+                            Handlers.HandleItem(me, new MsgItem { Identity = 2888, Action = ItemAction.BUY, Param1 = type, Param2 = stack, Param4 = 1 });
+                            await Task.Delay(30);
+                            paid = cpBefore - me.Emoney; got = StackOf(me, type) - sBefore;
+                            long expected = (long)it.EmoneyPrice * stack;
+                            good = got == stack && paid == expected;
+                            Report(me, good, $"{label} MAXIMO x{stack}: esperado cobro {expected}, cobro {paid}, recibidos {got}" + (good ? "" : (got == 0 && paid == 0 ? " (compra ignorada)" : got == 0 ? " (COBRO SIN ITEM)" : " (cantidad/precio incorrectos)")), ref ok, ref fail);
+                            RemoveNew(me, keep);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Report(me, false, label + ": excepcion " + ex.Message, ref ok, ref fail);
+                        try { ServerKernel.Log.SaveLog(ex.ToString(), true, "autotest", LogType.EXCEPTION); } catch { }
+                        RemoveNew(me, keep);
+                    }
+                }
+
+                // C) Bolsa llena: llenar hasta 40 con un item barato no apilable y verificar que otra compra se rechaza sin cobrar.
+                if (Active(me))
+                {
+                    uint filler = types.Where(t => ServerKernel.Itemtype.TryGetValue(t, out var f) && f.StackLimit <= 1 && f.EmoneyPrice > 0)
+                        .OrderBy(t => ServerKernel.Itemtype[t].EmoneyPrice).FirstOrDefault();
+                    uint stackable = types.FirstOrDefault(t => ServerKernel.Itemtype.TryGetValue(t, out var f) && f.StackLimit > 1 && f.EmoneyPrice > 0);
+                    if (filler == 0) { Say(me, "[AUTOTEST] Mall: no hay item no apilable para llenar la bolsa (info)"); skip++; }
+                    else
+                    {
+                        int guard = 0;
+                        while (me.Inventory.RemainingSpace() > 0 && guard++ < 60)
+                        {
+                            int c = me.Inventory.Items.Count;
+                            Handlers.HandleItem(me, new MsgItem { Identity = 2888, Action = ItemAction.BUY, Param1 = filler, Param2 = 1, Param4 = 1 });
+                            if (me.Inventory.Items.Count == c) break;
+                        }
+                        Report(me, me.Inventory.Items.Count == 40, $"llenar bolsa comprando {filler} {ServerKernel.Itemtype[filler].Name}: quedaron {me.Inventory.Items.Count}/40 casillas", ref ok, ref fail);
+
+                        foreach (uint t in new[] { filler, stackable }.Where(t => t != 0))
+                        {
+                            uint cpBefore = me.Emoney; int cnt = me.Inventory.Items.Count;
+                            Handlers.HandleItem(me, new MsgItem { Identity = 2888, Action = ItemAction.BUY, Param1 = t, Param2 = 1, Param4 = 1 });
+                            await Task.Delay(30);
+                            bool good = me.Emoney == cpBefore && me.Inventory.Items.Count == cnt;
+                            Report(me, good, $"bolsa llena, comprar {t} {ServerKernel.Itemtype[t].Name}: " + (good ? "rechazado sin cobrar" : $"COBRO {cpBefore - me.Emoney} CPs o cambio la bolsa ({cnt}->{me.Inventory.Items.Count})"), ref ok, ref fail);
+                        }
+                        RemoveNew(me, keep);
+
+                        // D) con 1 sola casilla libre: pila maxima debe entrar entera
+                        if (stackable != 0 && Active(me))
+                        {
+                            var st = ServerKernel.Itemtype[stackable];
+                            while (me.Inventory.RemainingSpace() > 1)
+                            {
+                                int c = me.Inventory.Items.Count;
+                                Handlers.HandleItem(me, new MsgItem { Identity = 2888, Action = ItemAction.BUY, Param1 = filler, Param2 = 1, Param4 = 1 });
+                                if (me.Inventory.Items.Count == c) break;
+                            }
+                            uint cpBefore = me.Emoney; int sBefore = StackOf(me, stackable);
+                            Handlers.HandleItem(me, new MsgItem { Identity = 2888, Action = ItemAction.BUY, Param1 = stackable, Param2 = st.StackLimit, Param4 = 1 });
+                            await Task.Delay(30);
+                            int got = StackOf(me, stackable) - sBefore;
+                            bool good = got == st.StackLimit && cpBefore - me.Emoney == (long)st.EmoneyPrice * st.StackLimit;
+                            Report(me, good, $"1 casilla libre, comprar {stackable} {st.Name} x{st.StackLimit}: recibidos {got}, cobro {cpBefore - me.Emoney}", ref ok, ref fail);
+                            RemoveNew(me, keep);
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                RemoveNew(me, keep);
+                me.Emoney = startEmoney;
+            }
+            Say(me, $"[AUTOTEST] MALL FIN: OK={ok} FALLO={fail} SALTADAS={skip}. CPs restaurados ({startEmoney}) y items de prueba borrados.");
         }
 
         private static void Report(Character me, bool good, string text, ref int ok, ref int fail)

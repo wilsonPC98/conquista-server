@@ -140,7 +140,19 @@ namespace MsgServer.Network.GameServer.Handlers
                             monopoly = 3;
                         }
 
+                        int stackBefore = pRole.Inventory.Items.Values.Where(i => i.Type == pMsg.Param1).Sum(i => (int) i.StackAmount);
                         pRole.Inventory.Create(pMsg.Param1, (ushort) amount, monopoly);
+                        int stackAfter = pRole.Inventory.Items.Values.Where(i => i.Type == pMsg.Param1).Sum(i => (int) i.StackAmount);
+                        if (stackAfter - stackBefore < amount)
+                        {
+                            // La entrega fallo despues de cobrar: se devuelve exactamente lo cobrado.
+                            if (pMsg.Param4 == 0 && !isHonor) pRole.AwardMoney((long) itemtype.Price * buyAmount);
+                            else if (pMsg.Param4 == 0) pRole.ArenaQualifier.HonorPoints += itemtype.HonorPrice;
+                            else if (pMsg.Param4 == 1) pRole.AwardEmoney((long) itemtype.EmoneyPrice * buyAmount);
+                            else if (pMsg.Param4 == 2) pRole.BoundEmoney += (uint) ((long) itemtype.BoundEmoneyPrice * buyAmount);
+                            ServerKernel.Log.SaveLog(string.Format("BUY fallo al entregar (type:{0} x{1}) a user {2}: se reembolso", pMsg.Param1, amount, pRole.Identity));
+                            pRole.Send(ServerString.STR_INVENTORY_FULL);
+                        }
                         break;
                     }
                 #endregion

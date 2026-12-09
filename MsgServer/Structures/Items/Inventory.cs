@@ -319,7 +319,7 @@ namespace MsgServer.Structures.Items
             pItem.Position = ItemPosition.INVENTORY;
             if (pItem.StackAmount > 0)
             {
-                var iStack = (byte)(pItem.Itemtype.StackLimit == 0 ? 1 : pItem.Itemtype.StackLimit);
+                var iStack = (ushort)(pItem.Itemtype.StackLimit == 0 ? 1 : pItem.Itemtype.StackLimit);
                 while (pItem.StackAmount > iStack)
                 {
                     Item newCqItem = CreateBased(pItem);
@@ -327,7 +327,7 @@ namespace MsgServer.Structures.Items
                     newCqItem.Save();
                     Items.TryAdd(newCqItem.Identity, newCqItem);
                     m_pOwner.Send(newCqItem.InformationPacket());
-                    pItem.StackAmount = (byte)(pItem.StackAmount - newCqItem.StackAmount);
+                    pItem.StackAmount = (ushort)(pItem.StackAmount - newCqItem.StackAmount);
                 }
 
                 if (Items.TryAdd(pItem.Identity, pItem))
