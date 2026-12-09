@@ -87,6 +87,26 @@ namespace MsgServer.Structures.Entities
 
         public int TargetCount { get { return m_nTargetCount; } set { m_nTargetCount = value < 0 ? 0 : value; } }
 
+        /// <summary>Sala de practica PK: si no es null, este Monster es un bot con aspecto de jugador.</summary>
+        public PkBotSession Bot;
+
+        /// <summary>Dibuja este Monster como un jugador (mesh, profesion, equipo) para el bot de practica PK.</summary>
+        public void ConfigureAsPlayer(uint mesh, ushort hair, ProfessionType prof, uint head, uint armor, uint right, uint left, byte level, string name)
+        {
+            Name = name;
+            Lookface = mesh;
+            m_pPacket.Hairstyle = hair;
+            m_pPacket.Profession = prof;
+            m_pPacket.LastProfession = prof;
+            m_pPacket.FirstProfession = prof;
+            m_pPacket.Helmet = head;
+            m_pPacket.Armor = armor;
+            m_pPacket.RightHand = right;
+            m_pPacket.LeftHand = left;
+            m_pPacket.Level = level;
+            m_pPacket.Action = EntityAction.STAND;
+        }
+
         public BattleSystem BattleSystem
         {
             get { return m_pBattleSystem ?? (m_pBattleSystem = new BattleSystem(this)); }
@@ -649,6 +669,9 @@ namespace MsgServer.Structures.Entities
 
         public bool BeAttack(int bMagic, IRole pRole, int nPower, bool bReflectEnable)
         {
+            if (Bot != null)
+                return Bot.OnHit(pRole, nPower);
+
             AddAttribute(ClientUpdateType.HITPOINTS, -1 * nPower, true);
 
             if (!IsAlive && !m_tDisappear.IsActive())
@@ -2268,6 +2291,8 @@ namespace MsgServer.Structures.Entities
         {
             try
             {
+                if (Bot != null)
+                    return;
                 if (!IsAlive || (m_tLocked.IsActive() && m_tLocked.IsTimeOut()))
                     return;
                 switch (m_nActMode)

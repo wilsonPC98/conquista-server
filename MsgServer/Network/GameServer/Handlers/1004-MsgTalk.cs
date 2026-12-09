@@ -1159,6 +1159,27 @@ namespace MsgServer.Network.GameServer.Handlers
                             }
                         #endregion
                         #region Max Class
+                        case "/botpk":
+                            {
+                                // /botpk salir | /botpk entrar (ultima configuracion) | /botpk idmode player|monster
+                                Character me = pClient.Character;
+                                string sub = command.Length > 1 ? command[1].Trim().ToLower() : "";
+                                if (sub == "salir")
+                                {
+                                    if (MsgServer.Structures.PkBotManager.SessionOf(me) == null) me.Send("PK Bot: no estas en una sala.", ChatTone.TOP_LEFT);
+                                    else MsgServer.Structures.PkBotManager.Stop(me);
+                                }
+                                else if (sub == "entrar")
+                                    MsgServer.Structures.PkBotManager.Start(me, MsgServer.Structures.PkBotManager.ConfigOf(me));
+                                else if (sub == "idmode")
+                                {
+                                    MsgServer.Structures.PkBotManager.BotIdBase = (command.Length > 2 && command[2].Trim().ToLower() == "monster") ? 400000u : 3900000u;
+                                    me.Send("PK Bot: ids del bot desde " + MsgServer.Structures.PkBotManager.BotIdBase, ChatTone.TOP_LEFT);
+                                }
+                                else
+                                    me.Send("PM> Use: /botpk entrar | /botpk salir | /botpk idmode player|monster", ChatTone.TOP_LEFT);
+                                break;
+                            }
                         case "/maxpro":
                             {
                                 MaxClass(pClient.Character, command.Length > 1 ? command[1].Trim() : "");

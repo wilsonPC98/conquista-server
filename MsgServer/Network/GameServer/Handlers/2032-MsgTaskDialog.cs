@@ -167,6 +167,11 @@ namespace MsgServer.Network.GameServer.Handlers
                                 }
                                 break;
                             }
+                        case PkBotManager.NpcId:
+                            {
+                                PkBotManager.Dialog(pUser, controlId, dialog);
+                                break;
+                            }
                         case 60001:
                             {
                                 dialog.SetAvatar(50);
