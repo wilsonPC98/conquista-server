@@ -26,6 +26,35 @@ namespace MsgServer.Structures
         [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr h);
         [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr h);
         [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr h, int cmd);
+        [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr h, out RECT r);
+        [DllImport("user32.dll")] private static extern bool ClientToScreen(IntPtr h, ref POINT p);
+        [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+        [DllImport("user32.dll")] private static extern void mouse_event(uint f, uint dx, uint dy, uint d, UIntPtr e);
+        [StructLayout(LayoutKind.Sequential)] private struct RECT { public int L, T, R, B; }
+        [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
+
+        /// <summary>Clic en una posicion relativa (0..1) de la ventana del juego. Devuelve false si no hay ventana.</summary>
+        public static bool ClickRel(double fx, double fy)
+        {
+            if (!IsWindows) return false;
+            try
+            {
+                if (_hwnd == IntPtr.Zero && !Find()) return false;
+                Focus();
+                System.Threading.Thread.Sleep(150);
+                RECT r; if (!GetClientRect(_hwnd, out r)) return false;
+                var pt = new POINT { X = (int)((r.R - r.L) * fx), Y = (int)((r.B - r.T) * fy) };
+                ClientToScreen(_hwnd, ref pt);
+                SetCursorPos(pt.X, pt.Y);
+                System.Threading.Thread.Sleep(120);
+                mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+                System.Threading.Thread.Sleep(60);
+                mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+                return true;
+            }
+            catch { return false; }
+        }
+
         [DllImport("user32.dll")] private static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 
         private static IntPtr _hwnd = IntPtr.Zero;
@@ -93,7 +122,9 @@ namespace MsgServer.Structures
     public static partial class AutoTest
     {
         private const string NotesPath = @"C:\Juegos\COMANDOS-MAXPRO.txt";
-        private const int ShowMs = 5000;
+        private static int ShowMs = 5000;   // segundos por prueba (1s..5s), se cambia con /autotest all 3s
+        // Pestana de equipo de la ventana Estado: icono del hombre, 2da opcion de la columna izquierda (fraccion de la ventana del juego)
+        private const double EquipTabX = 20.0 / 1859, EquipTabY = 255.0 / 1079;
 
         private static readonly ConcurrentDictionary<uint, List<string>> Captures = new ConcurrentDictionary<uint, List<string>>();
 
@@ -221,13 +252,13 @@ namespace MsgServer.Structures
             switch (name)
             {
                 case "/maxpro":
-                    st.Show = "SI"; st.Dwell = 7000;
+                    st.Show = "SE"; st.Dwell = ShowMs * 2;
                     st.Check = (me, s, r) => ClassOf(me.Profession) != ClassCode(a1) ? "profesion=" + me.Profession + " (esperaba clase " + a1 + ")"
                         : me.Level != 140 ? "nivel=" + me.Level + " (esperaba 140)"
                         : me.Equipment.Items.Count < 5 ? "solo " + me.Equipment.Items.Count + " piezas equipadas" : null;
                     break;
                 case "/maxall":
-                    st.Show = "SI"; st.Dwell = 7000;
+                    st.Show = "SE"; st.Dwell = ShowMs * 2;
                     st.Check = (me, s, r) => (a1 != "" && ClassOf(me.Profession) != ClassCode(a1)) ? "profesion=" + me.Profession + " (esperaba clase " + a1 + ")"
                         : me.Level != 140 ? "nivel=" + me.Level + " (esperaba 140)"
                         : (me.Owner != null && me.Owner.VipLevel != 6) ? "VIP=" + me.Owner.VipLevel + " (esperaba 6)"
@@ -281,6 +312,16 @@ namespace MsgServer.Structures
         private static async Task ShowPanels(Character me, string keys, int ms)
         {
             if (string.IsNullOrEmpty(keys)) { await Wait(me, ms); return; }
+            if (keys == "SE")   // Estado: mitad del tiempo en la pagina de datos y mitad en la pestana de equipo
+            {
+                WinInput.Tap('S');
+                await Wait(me, ms / 2);
+                WinInput.ClickRel(EquipTabX, EquipTabY);
+                await Wait(me, ms / 2);
+                WinInput.Tap('S');
+                await Task.Delay(350);
+                return;
+            }
             int each = ms / keys.Length;
             foreach (char c in keys)
             {
@@ -365,7 +406,14 @@ namespace MsgServer.Structures
         {
             if (!File.Exists(NotesPath)) { Say(me, "[AUTOTEST] No encuentro " + NotesPath + " (debe estar siempre ahi)."); return; }
             string[] lines = File.ReadAllLines(NotesPath, Encoding.UTF8);
-            string f = (filter ?? "").Trim();
+            ShowMs = 5000;
+            var words = new List<string>();
+            foreach (string w in (filter ?? "").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var ms = Regex.Match(w, @"^([1-5])s$", RegexOptions.IgnoreCase);
+                if (ms.Success) ShowMs = int.Parse(ms.Groups[1].Value) * 1000; else words.Add(w);
+            }
+            string f = string.Join(" ", words);
             string fl = f.ToLowerInvariant();
             bool onlyAuras = fl == "auras" || fl == "aura", onlyEffects = fl == "efectos" || fl == "efecto", onlySubs = fl == "pruebas";
             bool all = f == "" ;
@@ -397,7 +445,7 @@ namespace MsgServer.Structures
             bool win = WinInput.Find();
             uint homeMap = me.MapIdentity; ushort homeX = me.MapX, homeY = me.MapY;
             uint eBefore = me.Emoney, sBefore = me.Silver; byte lvBefore = me.Level; int clsBefore = ClassOf(me.Profession);
-            Say(me, string.Format("[AUTOTEST] TODO: {0} pruebas del block de notas ({1}). Cada una ~5 s en pantalla. {2}",
+            Say(me, string.Format("[AUTOTEST] TODO: {0} pruebas del block de notas ({1}). Cada una ~" + (ShowMs / 1000) + " s en pantalla. {2}",
                 total, NotesPath, win ? "Ventana del juego encontrada: abro Inventario (I) y Estado (S) solo." : "No encontre la ventana del juego: se ejecuta igual, pero abre I / S a mano para verlas."));
             Say(me, "[AUTOTEST] OJO: esto cambia tu equipo, bolsa, nivel y CPs; al final te deja otra vez tu clase (" + (ClassName(clsBefore) ?? "actual") + ") y tus CPs/oro. /autotest stop lo corta.");
             await Wait(me, 3000);
