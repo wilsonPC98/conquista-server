@@ -1171,13 +1171,25 @@ namespace MsgServer.Network.GameServer.Handlers
                                 }
                                 else if (sub == "entrar")
                                     MsgServer.Structures.PkBotManager.Start(me, MsgServer.Structures.PkBotManager.ConfigOf(me));
+                                else if (sub == "portal")
+                                {
+                                    // /botpk portal            -> el portal queda donde estas parado (dentro de la sala)
+                                    // /botpk portal <x> <y> [aspecto]
+                                    ushort px, py, pl;
+                                    if (command.Length > 3 && ushort.TryParse(command[2], out px) && ushort.TryParse(command[3], out py))
+                                    { MsgServer.Structures.PkBotManager.PortalX = px; MsgServer.Structures.PkBotManager.PortalY = py; if (command.Length > 4 && ushort.TryParse(command[4], out pl)) MsgServer.Structures.PkBotManager.PortalLook = pl; }
+                                    else if (MsgServer.Structures.PkBotManager.InRoom(me)) { MsgServer.Structures.PkBotManager.PortalX = me.MapX; MsgServer.Structures.PkBotManager.PortalY = me.MapY; }
+                                    else { me.Send("PK Bot: entra a la sala y parate donde quieras el portal, o usa /botpk portal x y", ChatTone.TOP_LEFT); break; }
+                                    MsgServer.Structures.PkBotManager.SavePortal();
+                                    me.Send(string.Format("PK Bot: portal en ({0},{1}) aspecto {2}. Se ve en la proxima sala.", MsgServer.Structures.PkBotManager.PortalX, MsgServer.Structures.PkBotManager.PortalY, MsgServer.Structures.PkBotManager.PortalLook), ChatTone.TOP_LEFT);
+                                }
                                 else if (sub == "idmode")
                                 {
                                     MsgServer.Structures.PkBotManager.BotIdBase = (command.Length > 2 && command[2].Trim().ToLower() == "monster") ? 400000u : 3900000u;
                                     me.Send("PK Bot: ids del bot desde " + MsgServer.Structures.PkBotManager.BotIdBase, ChatTone.TOP_LEFT);
                                 }
                                 else
-                                    me.Send("PM> Use: /botpk entrar | /botpk salir | /botpk idmode player|monster", ChatTone.TOP_LEFT);
+                                    me.Send("PM> Use: /botpk entrar | /botpk salir | /botpk portal [x y [aspecto]] | /botpk idmode player|monster", ChatTone.TOP_LEFT);
                                 break;
                             }
                         case "/maxpro":

@@ -98,6 +98,30 @@ namespace MsgServer.Structures
         public const uint NpcId = 60500;
         /// <summary>NPC de salida que aparece dentro de cada sala.</summary>
         public const uint ExitNpcId = 60501;
+        /// <summary>Aspecto del portal de salida: NpcType760 "TeleportAura" del cliente (aura azul en el suelo).</summary>
+        public static ushort PortalLook = 7600;
+        /// <summary>Posicion del portal dentro de la sala (se cambia con /botpk portal y se guarda en pkbot_portal.txt).</summary>
+        public static ushort PortalX = 50, PortalY = 44;
+        private const string PortalFile = "pkbot_portal.txt";
+
+        static PkBotManager()
+        {
+            try
+            {
+                if (System.IO.File.Exists(PortalFile))
+                {
+                    var p = System.IO.File.ReadAllText(PortalFile).Trim().Split(' ');
+                    PortalX = ushort.Parse(p[0]); PortalY = ushort.Parse(p[1]);
+                    if (p.Length > 2) PortalLook = ushort.Parse(p[2]);
+                }
+            }
+            catch { }
+        }
+
+        public static void SavePortal()
+        {
+            try { System.IO.File.WriteAllText(PortalFile, PortalX + " " + PortalY + " " + PortalLook); } catch { }
+        }
         /// <summary>Destino al salir: Twin City, junto al NPC de entrada.</summary>
         public const uint ExitMap = 1002;
         public const ushort ExitX = 456, ExitY = 397;
@@ -251,15 +275,19 @@ namespace MsgServer.Structures
 
         public static void ExitDialog(Character me, byte option, TQDialog d)
         {
+            var s = SessionOf(me);
+            if (s == null || !InRoom(me))
+            {
+                me.InteractingNpc = null; // ya fuera de la sala: no abrir nada
+                return;
+            }
             d.SetAvatar(0);
             if (option == 1)
             {
                 Stop(me);
-                if (me.MapIdentity != ExitMap) me.ChangeMap(ExitX, ExitY, ExitMap);
                 return;
             }
-            var s = SessionOf(me);
-            d.AddText(s != null ? s.ScoreText() : "La sala ya termino.");
+            d.AddText(s.ScoreText());
             d.AddOption("Salir a Twin City", 1);
             d.AddOption("Seguir peleando", 255);
             d.Show();
@@ -292,6 +320,7 @@ namespace MsgServer.Structures
         public const int REVIVE_SECS = 5;
         public uint MapIdentity { get { return _map != null ? _map.Identity : 0; } }
         private long _diedAt;
+        private bool _leftPortal;
 
         private readonly Character _me;
         private readonly PkBotConfig _cfg;
@@ -423,10 +452,10 @@ namespace MsgServer.Structures
         {
             var db = new DbNpc
             {
-                Id = PkBotManager.ExitNpcId, Name = "Salida", Type = 2, Lookface = 2927,
-                Mapid = _map.Identity, Cellx = 50, Celly = 44, Idxserver = -1
+                Id = PkBotManager.ExitNpcId, Name = "Portal", Type = 2, Lookface = PkBotManager.PortalLook,
+                Mapid = _map.Identity, Cellx = PkBotManager.PortalX, Celly = PkBotManager.PortalY, Idxserver = -1
             };
-            _exitNpc = new GameNpc(db) { Name = "Salida", Map = _map };
+            _exitNpc = new GameNpc(db) { Name = "Portal", Map = _map };
             _map.AddNpc(_exitNpc);
         }
 
@@ -520,6 +549,15 @@ namespace MsgServer.Structures
             long now = Environment.TickCount;
             _trail.Enqueue(new long[] { now, _me.MapX, _me.MapY });
             while (_trail.Count > 0 && now - _trail.Peek()[0] > 700) _trail.Dequeue();
+
+            // Portal de salida: al pisarlo (o quedar a 1 celda) sales a Twin City.
+            if (_me.IsAlive && _leftPortal && Calculations.GetDistance(_me.MapX, _me.MapY, PkBotManager.PortalX, PkBotManager.PortalY) <= 1)
+            {
+                PkBotManager.Stop(_me);
+                return;
+            }
+            if (Calculations.GetDistance(_me.MapX, _me.MapY, PkBotManager.PortalX, PkBotManager.PortalY) >= 3)
+                _leftPortal = true;
 
             if (!_me.IsAlive)
             {
@@ -710,22 +748,31 @@ namespace MsgServer.Structures
         {
             if (!_running && _map == null) return;
             _running = false;
-            try
-            {
-                _me.Send(new MsgArenicScore());
-            }
-            catch { }
+            CloseArenaWindow();
+            try { _me.InteractingNpc = null; } catch { }
             try
             {
                 _me.PkMode = _oldPk;
                 if (!_me.IsAlive) _me.Reborn(false, true); // si sale muerto, sale vivo
                 if (_me.Map != null && _map != null && _me.Map.Identity == _map.Identity)
                     _me.ChangeMap(PkBotManager.ExitX, PkBotManager.ExitY, PkBotManager.ExitMap);
+                CloseArenaWindow(); // de nuevo tras el cambio de mapa: el cliente vuelve a mostrar el marcador si llega antes
                 _me.Send(string.Format("PK Bot: fin. Tus golpes: {0} | golpes del bot: {1} | derribos tuyos: {2} | derribos del bot: {3}",
                     _playerHits, _botHits, _botKo, _ko), ChatTone.TOP_LEFT);
             }
             catch { }
             Cleanup();
+        }
+
+        /// <summary>Cierra la ventana de marcador de arena (igual que ArenaMatch.TeleportBack: marcador vacio + Leave).</summary>
+        private void CloseArenaWindow()
+        {
+            try
+            {
+                _me.Send(new MsgArenicScore());
+                _me.Send(new MsgArenicWitness { Action = MsgArenicWitness.Leave });
+            }
+            catch { }
         }
 
         private void Cleanup()
