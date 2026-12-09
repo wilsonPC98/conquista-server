@@ -371,6 +371,45 @@ namespace MsgServer.Structures
                 }
             }
 
+            // Shopping Rush (455 guerrero / 456 monje / 457 ninja): tiendas de CPs. El cliente envia Param4=0 (como plata),
+            // igual que en el juego real: el servidor debe cobrar en CPs y entregar el item.
+            foreach (uint shopId in new uint[] { 455, 456, 457 })
+            {
+                if (!Active(me)) break;
+                string label = $"Shopping Rush {shopId}";
+                try
+                {
+                    var goodsList = ServerKernel.Goods.Values.Where(g => g.OwnerIdentity == shopId).Select(g => g.Itemtype).Distinct().OrderBy(t => t).Take(2).ToList();
+                    if (goodsList.Count == 0) { Report(me, false, label + ": no tiene articulos en cq_goods", ref ok, ref fail); continue; }
+                    GameNpc npc = null; Map npcMap = null;
+                    foreach (var m in ServerKernel.Maps.Values)
+                        if (m.GameObjects.TryGetValue(shopId, out var o) && o is GameNpc gn) { npc = gn; npcMap = m; break; }
+                    if (npc == null) { Report(me, false, label + ": el NPC no existe en ningun mapa", ref ok, ref fail); continue; }
+                    await Teleport(me, (ushort)(npc.MapX + 1), npc.MapY, npcMap.Identity);
+                    await Task.Delay(StepDelayMs * 2);
+                    foreach (uint type in goodsList)
+                    {
+                        string nm = ServerKernel.Itemtype.TryGetValue(type, out var itn) ? itn.Name : "?";
+                        if (me.Inventory.RemainingSpace() <= 0) { Report(me, false, label + $" {type} {nm}: bolsa llena", ref ok, ref fail); continue; }
+                        if (me.Emoney < 1000000) me.Emoney = 1000000; // CPs de prueba, se restauran al final
+                        uint cpBefore = me.Emoney;
+                        int cBefore = me.Inventory.Items.Values.Count(i => i.Type == type);
+                        Handlers.HandleItem(me, new MsgItem { Identity = shopId, Action = ItemAction.BUY, Param1 = type, Param2 = 1, Param4 = 0 });
+                        await Task.Delay(500);
+                        uint paid = cpBefore >= me.Emoney ? cpBefore - me.Emoney : 0;
+                        bool got = me.Inventory.Items.Values.Count(i => i.Type == type) > cBefore;
+                        Report(me, got && paid > 0, label + $" compra {type} {nm}: cobro {paid} CPs, item {(got ? "recibido en la bolsa" : "NO recibido")}", ref ok, ref fail);
+                        foreach (var left in me.Inventory.Items.Values.Where(i => i.Type == type).ToList())
+                            me.Inventory.Remove(left.Identity);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Report(me, false, label + ": excepcion " + ex.Message, ref ok, ref fail);
+                    try { ServerKernel.Log.SaveLog(ex.ToString(), true, "autotest", LogType.EXCEPTION); } catch { }
+                }
+            }
+
             me.Emoney = startEmoney;
 
             // Tiendas de NPC (oro): cada pergamino 10600xx vendido en cq_goods por un NPC distinto del Mall.
