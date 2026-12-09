@@ -414,6 +414,22 @@ namespace MsgServer.Structures
                         Report(me, good, $"{label} x1: precio {it.EmoneyPrice}, cobro {paid}, recibidos {got}" + (good ? "" : (got == 0 && paid == 0 ? " (compra ignorada)" : got == 0 ? " (COBRO SIN ITEM)" : " (cantidad/precio incorrectos)")), ref ok, ref fail);
                         RemoveNew(me, keep);
 
+                        // B0) cantidades que ofrece el cliente (2, 5, 10, Max = las casillas libres) como compra real
+                        uint stack0 = it.StackLimit > 1 ? it.StackLimit : 1u;
+                        var qtys = new SortedSet<uint> { 2, 5, 10 };
+                        qtys.Add((uint)me.Inventory.RemainingSpace() * stack0);
+                        foreach (uint q in qtys)
+                        {
+                            if ((q + stack0 - 1) / stack0 > (uint)me.Inventory.RemainingSpace()) continue;
+                            cpBefore = me.Emoney; sBefore = StackOf(me, type);
+                            Handlers.HandleItem(me, new MsgItem { Identity = 2888, Action = ItemAction.BUY, Param1 = type, Param2 = q, Param4 = 1 });
+                            paid = cpBefore - me.Emoney; got = StackOf(me, type) - sBefore;
+                            long exp = (long)it.EmoneyPrice * q;
+                            if (got == q && paid == exp) { ok++; }
+                            else Report(me, false, $"{label} cantidad {q}: esperado cobro {exp}, cobro {paid}, recibidos {got}", ref ok, ref fail);
+                            RemoveNew(me, keep);
+                        }
+
                         // B) cantidad maxima de pila
                         uint stack = it.StackLimit > 1 ? it.StackLimit : 1u;
                         if (stack > 1)

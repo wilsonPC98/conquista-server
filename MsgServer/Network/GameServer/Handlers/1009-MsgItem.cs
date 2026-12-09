@@ -86,12 +86,10 @@ namespace MsgServer.Network.GameServer.Handlers
                         // QaBot BUG-001/006/007: cantidad 0 se cobra como 1 y nunca puede superar el stack del item,
                         // porque Inventory.Create genera un solo item con esa cantidad.
                         uint buyAmount = pMsg.Param2 == 0 ? 1u : pMsg.Param2;
-                        if (buyAmount > stack)
-                        {
-                            pRole.Send(string.Format("Cantidad {0} supera la pila maxima ({1}) de este item.", buyAmount, stack));
-                            return;
-                        }
-                        if (pRole.Inventory.IsFull || pRole.Inventory.RemainingSpace()*stack < buyAmount)
+                        // El cliente permite comprar N unidades de items NO apilables (cada una ocupa una casilla)
+                        // y varias pilas de los apilables: hacen falta tantas casillas como pilas.
+                        uint slotsNeeded = (buyAmount + stack - 1) / stack;
+                        if (pRole.Inventory.IsFull || slotsNeeded > (uint) pRole.Inventory.RemainingSpace())
                         {
                             pRole.Send(ServerString.STR_INVENTORY_FULL);
                             return;
@@ -150,15 +148,21 @@ namespace MsgServer.Network.GameServer.Handlers
                         }
 
                         int stackBefore = pRole.Inventory.Items.Values.Where(i => i.Type == pMsg.Param1).Sum(i => (int) i.StackAmount);
-                        pRole.Inventory.Create(pMsg.Param1, (ushort) amount, monopoly);
+                        for (uint left = buyAmount; left > 0;)
+                        {
+                            uint chunk = left < stack ? left : stack;
+                            pRole.Inventory.Create(pMsg.Param1, (ushort) chunk, monopoly);
+                            left -= chunk;
+                        }
                         int stackAfter = pRole.Inventory.Items.Values.Where(i => i.Type == pMsg.Param1).Sum(i => (int) i.StackAmount);
                         if (stackAfter - stackBefore < amount)
                         {
-                            // La entrega fallo despues de cobrar: se devuelve exactamente lo cobrado.
-                            if (pMsg.Param4 == 0 && !isHonor) pRole.AwardMoney((long) itemtype.Price * buyAmount);
+                            // La entrega fallo (total o parcial) despues de cobrar: se devuelve lo no entregado.
+                            uint missing = (uint) (amount - (stackAfter - stackBefore));
+                            if (pMsg.Param4 == 0 && !isHonor) pRole.AwardMoney((long) itemtype.Price * missing);
                             else if (pMsg.Param4 == 0) pRole.ArenaQualifier.HonorPoints += itemtype.HonorPrice;
-                            else if (pMsg.Param4 == 1) pRole.AwardEmoney((long) itemtype.EmoneyPrice * buyAmount);
-                            else if (pMsg.Param4 == 2) pRole.BoundEmoney += (uint) ((long) itemtype.BoundEmoneyPrice * buyAmount);
+                            else if (pMsg.Param4 == 1) pRole.AwardEmoney((long) itemtype.EmoneyPrice * missing);
+                            else if (pMsg.Param4 == 2) pRole.BoundEmoney += (uint) ((long) itemtype.BoundEmoneyPrice * missing);
                             ServerKernel.Log.SaveLog(string.Format("BUY fallo al entregar (type:{0} x{1}) a user {2}: se reembolso", pMsg.Param1, amount, pRole.Identity));
                             pRole.Send(ServerString.STR_INVENTORY_FULL);
                         }
