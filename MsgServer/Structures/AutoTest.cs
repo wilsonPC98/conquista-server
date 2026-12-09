@@ -71,7 +71,7 @@ namespace MsgServer.Structures
             finally { _injecting = false; }
         }
 
-        private static bool Active(Character me) { return Running.TryGetValue(me.Identity, out bool on) && on; }
+        private static bool Active(Character me) { return me.Owner != null && Running.TryGetValue(me.Identity, out bool on) && on; }
 
         private static async Task RunAsync(Character me, List<uint> maps)
         {
@@ -136,7 +136,7 @@ namespace MsgServer.Structures
                 {
                     if (!Active(me)) break;
                     n++;
-                    string label = $"mapa {mapId} portal #{pw.PasswayIndex} -> {pw.PortalMap} ({n}/{mine.Count})";
+                    string label = $"mapa {mapId} portal {pw.PasswayIndex} -> {pw.PortalMap} ({n}/{mine.Count})";
                     try
                     {
                         if (!tiles.TryGetValue((int)pw.PasswayIndex, out var pts) || pts.Count == 0)
@@ -156,15 +156,21 @@ namespace MsgServer.Structures
                         var path = FindJumpPath(me.Map, me.MapX, me.MapY, (int)pw.PasswayIndex, 150000);
                         if (path == null) { Say(me, $"[AUTOTEST] {label}: SIN CAMINO tras aparecer en {me.MapX},{me.MapY} (info)"); skip++; continue; }
 
+                        bool pathOk = true;
                         foreach (var step in path)
                         {
                             if (!Active(me)) break;
+                            if (!Calculations.InScreen((ushort)step.X, (ushort)step.Y, me.MapX, me.MapY))
+                            { pathOk = false; Report(me, false, label + $": salto fuera de rango desde {me.MapX},{me.MapY} hacia {step.X},{step.Y}", ref ok, ref fail); break; }
                             var jump = new MsgAction(me.Identity, (ushort)step.X, (ushort)step.Y, GeneralActionType.JUMP);
                             jump.X = me.MapX; jump.Y = me.MapY;
                             Inject(me, jump);
                             await Task.Delay(StepDelayMs);
+                            if (me.MapX != step.X || me.MapY != step.Y)
+                            { pathOk = false; Report(me, false, label + $": el servidor rechazo el salto a {step.X},{step.Y} (estoy en {me.MapX},{me.MapY})", ref ok, ref fail); break; }
                         }
                         if (!Active(me)) break;
+                        if (!pathOk) continue;
 
                         var use = new MsgAction(me.Identity, me.MapX, me.MapY, GeneralActionType.USE_PORTAL);
                         use.X = me.MapX; use.Y = me.MapY;
