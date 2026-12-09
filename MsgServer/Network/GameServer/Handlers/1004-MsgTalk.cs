@@ -1171,7 +1171,7 @@ namespace MsgServer.Network.GameServer.Handlers
                                 // /garments 1, /garments 2, ... pone en la bolsa una pagina de disfraces (uno por nombre).
                                 Character me = pClient.Character;
                                 var list = ServerKernel.Itemtype.Values
-                                    .Where(x => x.Type / 1000 >= 181 && x.Type / 1000 <= 199)
+                                    .Where(x => x.Type / 1000 >= 181 && x.Type / 1000 <= 199 && MsgServer.Structures.ClientItems.Known(x.Type))
                                     .GroupBy(x => x.Name).Select(g => g.OrderBy(x => x.Type).First())
                                     .OrderBy(x => x.Type).ToList();
                                 int page = 1;
@@ -1703,7 +1703,7 @@ namespace MsgServer.Network.GameServer.Handlers
                         #region Bag
                         case "/bag":
                             {
-                                MsgServer.Structures.AutoTest.Bag(pClient.Character);
+                                MsgServer.Structures.AutoTest.Bag(pClient.Character, command.Length > 1 && command[1].Trim() == "purge");
                                 break;
                             }
                         #endregion

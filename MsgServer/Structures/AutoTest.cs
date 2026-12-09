@@ -208,7 +208,7 @@ namespace MsgServer.Structures
         }
 
         /// <summary>/bag: cuenta lo que el servidor cree que hay en la bolsa y lo vuelca al log autotest.</summary>
-        public static void Bag(Character me)
+        public static void Bag(Character me, bool purge = false)
         {
             var items = me.Inventory.Items.Values.ToList();
             Say(me, $"[BAG] El servidor cuenta {items.Count} items en la bolsa (maximo 40). Libres segun servidor: {me.Inventory.RemainingSpace()}");
@@ -218,6 +218,21 @@ namespace MsgServer.Structures
                 try { ServerKernel.Log.SaveLog($"[BAG] tipo {g.Key} {name} x{g.Count()} posiciones={string.Join(",", g.Select(i => (int)i.Position).Distinct())}", true, "autotest", LogType.MESSAGE); } catch { }
             }
             Say(me, "[BAG] Detalle por tipo guardado en el log del servidor (syslog/autotest).");
+
+            if (!ClientItems.Available)
+            { Say(me, "[BAG] No pude leer el itemtype.dat del cliente (C:\\Juegos\\Cliente_limpio\\ini); no se puede saber que items no se ven."); return; }
+            var hidden = items.Where(i => !ClientItems.Known(i.Type)).ToList();
+            Say(me, $"[BAG] Items que tu cliente NO conoce (no se dibujan, no se pueden tirar/vender/borrar): {hidden.Count}");
+            foreach (var g in hidden.GroupBy(i => i.Type))
+            {
+                string nm = ServerKernel.Itemtype.TryGetValue(g.Key, out var it2) ? it2.Name : "?";
+                try { ServerKernel.Log.SaveLog($"[BAG] OCULTO tipo {g.Key} {nm} x{g.Count()}", true, "autotest", LogType.MESSAGE); } catch { }
+            }
+            if (hidden.Count == 0) return;
+            if (!purge) { Say(me, "[BAG] Escribe /bag purge para borrar de la bolsa solo esos items ocultos."); return; }
+            int removed = 0;
+            foreach (var h in hidden) if (me.Inventory.Remove(h.Identity)) removed++;
+            Say(me, $"[BAG] Borrados {removed} items ocultos. Libres ahora: {me.Inventory.RemainingSpace()}");
         }
 
         /// <summary>/autotest shop: compra cada pergamino de mapa del Shopping Mall (2888), lo usa y restaura los CPs.</summary>
