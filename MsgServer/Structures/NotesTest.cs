@@ -138,7 +138,7 @@ namespace MsgServer.Structures
 
         private sealed class Snap
         {
-            public uint Emoney, Silver; public ushort Prof; public byte Level; public int Bag, Equip;
+            public uint Map; public uint Emoney, Silver; public ushort Prof; public byte Level; public int Bag, Equip;
         }
 
         private sealed class Step
@@ -155,7 +155,7 @@ namespace MsgServer.Structures
         {
             return new Snap
             {
-                Emoney = me.Emoney, Silver = me.Silver, Prof = me.Profession, Level = me.Level,
+                Map = me.MapIdentity, Emoney = me.Emoney, Silver = me.Silver, Prof = me.Profession, Level = me.Level,
                 Bag = me.Inventory.Items.Count, Equip = me.Equipment.Items.Count
             };
         }
@@ -294,8 +294,8 @@ namespace MsgServer.Structures
                     st.Show = "I"; st.Check = (me, s, r) => me.Emoney < s.Emoney ? "los CPs bajaron" : null; break;
                 case "/money":
                     st.Show = "I"; st.Check = (me, s, r) => me.Silver < s.Silver ? "el oro bajo" : null; break;
-                case "/chgmap":
-                    st.Check = (me, s, r) => me.MapIdentity.ToString() != a1 ? "mapa=" + me.MapIdentity + " (esperaba " + a1 + ")" : null; break;
+                case "/chgmap":   // se prueba "en el mismo sitio": mismo mapa y casilla actuales, el personaje no se desplaza (ver RunStep)
+                    st.Check = (me, s, r) => me.MapIdentity != s.Map ? "mapa=" + me.MapIdentity + " (esperaba " + s.Map + ")" : null; break;
                 case "/infinito":
                     st.After = "/infinito off"; st.Check = (me, s, r) => !me.Infinite ? "modo infinito no quedo activo" : null; break;
                 case "/state":
@@ -370,6 +370,7 @@ namespace MsgServer.Structures
             try
             {
                 if (custom != null) await custom();
+                else if (st.Cmd.StartsWith("/chgmap")) Run(me, "/chgmap " + me.MapIdentity + " " + me.MapX + " " + me.MapY);
                 else Run(me, st.Cmd);
             }
             catch (Exception ex) { err = "excepcion: " + ex.GetType().Name + ": " + ex.Message; }
@@ -408,12 +409,13 @@ namespace MsgServer.Structures
             if (!File.Exists(NotesPath)) { Say(me, "[AUTOTEST] No encuentro " + NotesPath + " (debe estar siempre ahi)."); return; }
             string[] lines = File.ReadAllLines(NotesPath, Encoding.UTF8);
             ShowMs = 5000; _fast = false; StepDelayMs = 450; BoothShowTicks = 10;
-            var words = new List<string>();
+            var words = new List<string>(); bool noMove = false;
             foreach (string w in (filter ?? "").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
             {
                 var ms = Regex.Match(w, @"^([1-5])s$", RegexOptions.IgnoreCase);
                 if (ms.Success) ShowMs = int.Parse(ms.Groups[1].Value) * 1000;
                 else if (w.Equals("x1", StringComparison.OrdinalIgnoreCase)) _fast = true;
+                else if (w.Equals("sinmover", StringComparison.OrdinalIgnoreCase)) noMove = true;
                 else words.Add(w);
             }
             if (_fast) { ShowMs = 500; StepDelayMs = 100; BoothShowTicks = 1; }   // x1: todo 0.5 s, mapas 0.3 s
@@ -438,10 +440,10 @@ namespace MsgServer.Structures
             var subs = new List<KeyValuePair<string, Func<Task>>>();
             if (all || onlySubs)
             {
-                subs.Add(new KeyValuePair<string, Func<Task>>("/autotest (portales)", () => RunAsync(me, DefaultMaps.ToList())));
-                subs.Add(new KeyValuePair<string, Func<Task>>("/autotest shop", () => RunShopAsync(me)));
+                if (!noMove) subs.Add(new KeyValuePair<string, Func<Task>>("/autotest (portales)", () => RunAsync(me, DefaultMaps.ToList())));
+                if (!noMove) subs.Add(new KeyValuePair<string, Func<Task>>("/autotest shop", () => RunShopAsync(me)));
                 subs.Add(new KeyValuePair<string, Func<Task>>("/autotest mall", () => RunMallAsync(me)));
-                subs.Add(new KeyValuePair<string, Func<Task>>("/autotest booth", () => RunBoothAsync(me)));
+                if (!noMove) subs.Add(new KeyValuePair<string, Func<Task>>("/autotest booth", () => RunBoothAsync(me)));
             }
             int total = steps.Count + subs.Count;
             if (total == 0) { Say(me, "[AUTOTEST] Nada que probar con ese filtro: " + f); return; }
@@ -478,7 +480,7 @@ namespace MsgServer.Structures
                     if (ClassName(clsBefore) != null) { Run(me, "/maxpro " + ClassName(clsBefore)); }
                     if (me.Level != lvBefore) Run(me, "/level " + lvBefore);
                     me.Emoney = eBefore; me.Silver = sBefore;
-                    await Teleport(me, homeX, homeY, homeMap);
+                    if (me.MapIdentity != homeMap || me.MapX != homeX || me.MapY != homeY) await Teleport(me, homeX, homeY, homeMap);
                 }
             }
             catch (Exception ex) { Say(me, "[AUTOTEST] No pude restaurar todo: " + ex.Message); }
