@@ -2433,7 +2433,12 @@ namespace MsgServer.Structures.Entities
             Life = (ushort)MaxLife;
             Mana = MaxMana;
 
-            if (chgMap || (!chgMap && !IsBlessed && !isSpell))
+            var pkBotRoom = MsgServer.Structures.PkBotManager.SessionOf(this);
+            if (pkBotRoom != null && pkBotRoom.MapIdentity == m_dwMapIdentity)
+            {
+                ChangeMap(m_usMapX, m_usMapY, m_dwMapIdentity);
+            }
+            else if (chgMap || (!chgMap && !IsBlessed && !isSpell))
             {
                 if (m_pMap.Identity == 7503 && ServerKernel.ScorePkEvent.State == EventState.RUNNING) // score pk war exception
                 {
@@ -2772,6 +2777,22 @@ namespace MsgServer.Structures.Entities
 
             m_tDoGhost.Startup(3);
             m_tDoGhost.Update();
+
+            // Sala de practica PK contra bot: misma secuencia de muerte, pero se revive a los 5 s,
+            // dentro de la sala y sin perder objetos, experiencia ni puntos PK.
+            var pkBot = MsgServer.Structures.PkBotManager.SessionOf(this);
+            if (pkBot != null && pkBot.MapIdentity == MapIdentity)
+            {
+                m_tRevive.Startup(MsgServer.Structures.PkBotSession.REVIVE_SECS);
+                m_tRevive.Update();
+                DetachStatus(FlagInt.BLUE_NAME);
+                DetachAllStatus(this);
+                AttachStatus(this, FlagInt.DEAD, 0, MsgServer.Structures.PkBotSession.REVIVE_SECS, 0, 0);
+                AttachStatus(this, FlagInt.GHOST, 0, MsgServer.Structures.PkBotSession.REVIVE_SECS, 0, 0);
+                pkBot.OnPlayerDied();
+                return;
+            }
+
             m_tRevive.Startup(20);
             m_tRevive.Update();
 

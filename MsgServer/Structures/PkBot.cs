@@ -279,6 +279,11 @@ namespace MsgServer.Structures
     /// <summary>Una sala privada: mapa de arena + bot + cerebro + marcador.</summary>
     public sealed class PkBotSession
     {
+        /// <summary>Segundos muerto antes de revivir dentro de la sala.</summary>
+        public const int REVIVE_SECS = 5;
+        public uint MapIdentity { get { return _map != null ? _map.Identity : 0; } }
+        private long _diedAt;
+
         private readonly Character _me;
         private readonly PkBotConfig _cfg;
         private readonly PkBotClass _cls;
@@ -416,6 +421,14 @@ namespace MsgServer.Structures
             _map.AddNpc(_exitNpc);
         }
 
+        public void OnPlayerDied()
+        {
+            _ko++;
+            _diedAt = Environment.TickCount;
+            _me.Send(string.Format("El bot te derroto ({0}). Revives en {1} segundos.", _ko, REVIVE_SECS), ChatTone.CENTER);
+            SendScore();
+        }
+
         public string ScoreText()
         {
             return string.Format("Marcador: tus golpes {0}, golpes del bot {1}. Derribaste al bot {2} veces, el bot te derribo {3}.",
@@ -499,7 +512,17 @@ namespace MsgServer.Structures
             _trail.Enqueue(new long[] { now, _me.MapX, _me.MapY });
             while (_trail.Count > 0 && now - _trail.Peek()[0] > 700) _trail.Dequeue();
 
-            if (!_me.IsAlive) return;
+            if (!_me.IsAlive)
+            {
+                if (_diedAt > 0 && now - _diedAt >= REVIVE_SECS * 1000 + 100 && _me.CanRevive())
+                {
+                    _diedAt = 0;
+                    _me.Reborn(false);
+                    _nextJump = now + 1500;
+                    _nextAttack = now + 2000; // un respiro al revivir
+                }
+                return;
+            }
             double dist = Calculations.GetDistance(_bot.MapX, _bot.MapY, _me.MapX, _me.MapY);
             _bot.Direction = (FacingDirection)Calculations.GetDirection(_bot.MapX, _bot.MapY, _me.MapX, _me.MapY);
 
@@ -662,10 +685,9 @@ namespace MsgServer.Structures
                 System.Threading.Interlocked.Increment(ref _botHits);
                 if (dmg >= _me.Life)
                 {
-                    // Derribo: no muere de verdad (sin castigo de muerte); se cuenta y se recupera la vida.
-                    _ko++;
-                    _me.AddAttribute(ClientUpdateType.HITPOINTS, (long)(_me.MaxLife - _me.Life), true);
-                    _me.Send("El bot te derribo (" + _ko + "). Vida recuperada.", ChatTone.CENTER);
+                    // Sin pociones y sin vida: muere con la secuencia normal del juego (BeKill) y revive a los 5 s.
+                    _me.AddAttribute(ClientUpdateType.HITPOINTS, -(long)_me.Life, true);
+                    _bot.Kill(_me, 1);
                 }
                 else
                     _me.AddAttribute(ClientUpdateType.HITPOINTS, -(long)dmg, true);
@@ -687,6 +709,7 @@ namespace MsgServer.Structures
             try
             {
                 _me.PkMode = _oldPk;
+                if (!_me.IsAlive) _me.Reborn(false, true); // si sale muerto, sale vivo
                 if (_me.Map != null && _map != null && _me.Map.Identity == _map.Identity)
                     _me.ChangeMap(PkBotManager.ExitX, PkBotManager.ExitY, PkBotManager.ExitMap);
                 _me.Send(string.Format("PK Bot: fin. Tus golpes: {0} | golpes del bot: {1} | derribos tuyos: {2} | derribos del bot: {3}",
