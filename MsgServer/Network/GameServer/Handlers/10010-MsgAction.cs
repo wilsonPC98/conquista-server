@@ -492,6 +492,9 @@ namespace MsgServer.Network.GameServer.Handlers
 
                 case GeneralActionType.USE_PORTAL:
                 {
+                    // Sala de practica PK: el portal verde pregunta si quieres salir.
+                    if (MsgServer.Structures.PkBotManager.OnPortal(pUser))
+                        return;
                     try
                     {
                         Tile tile = pUser.Map[pMsg.LeftData, pMsg.RightData];

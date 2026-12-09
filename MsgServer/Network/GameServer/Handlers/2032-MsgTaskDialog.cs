@@ -172,6 +172,7 @@ namespace MsgServer.Network.GameServer.Handlers
                                 PkBotManager.ExitDialog(pUser, controlId, dialog);
                                 break;
                             }
+                        case PkBotManager.AuraNpcId:
                         case PkBotManager.NpcId:
                             {
                                 PkBotManager.Dialog(pUser, controlId, dialog);

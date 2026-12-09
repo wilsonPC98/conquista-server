@@ -90,6 +90,37 @@ namespace MsgServer.Structures
         public bool Saved;
 
         public static readonly string[] DifficultyNames = { "Basica", "Media", "Dificil", "Elite (jugador top)" };
+        public static readonly string[] DifficultyShort = { "Basica", "Media", "Dificil", "Elite" };
+
+        public PkBotConfig Copy()
+        {
+            return new PkBotConfig { Class = Class, Weapon = Weapon, Big = Big, Difficulty = Difficulty, Skills = new HashSet<ushort>(Skills), Saved = true };
+        }
+
+        /// <summary>Nombre corto para el menu: "Trojan Elite grande (3 hab.)".</summary>
+        public string Short()
+        {
+            return string.Format("{0} {1} {2} ({3} hab.)", PkBotClass.Find(Class).Display, DifficultyShort[Math.Max(0, Math.Min(3, Difficulty))],
+                Big ? "grande" : "pequeno", Skills.Count);
+        }
+
+        public string Serialize()
+        {
+            return string.Join("|", Class, Weapon, Big ? 1 : 0, Difficulty, string.Join(",", Skills));
+        }
+
+        public static PkBotConfig Parse(string line)
+        {
+            try
+            {
+                var p = line.Split('|');
+                var c = new PkBotConfig { Class = p[0], Weapon = int.Parse(p[1]), Big = p[2] == "1", Difficulty = int.Parse(p[3]), Saved = true };
+                if (p.Length > 4 && p[4].Length > 0)
+                    foreach (var x in p[4].Split(',')) c.Skills.Add(ushort.Parse(x));
+                return c;
+            }
+            catch { return null; }
+        }
     }
 
     /// <summary>Gestiona el NPC, las sesiones y el comando /botpk.</summary>
@@ -98,29 +129,52 @@ namespace MsgServer.Structures
         public const uint NpcId = 60500;
         /// <summary>NPC de salida que aparece dentro de cada sala.</summary>
         public const uint ExitNpcId = 60501;
-        /// <summary>Aspecto del portal de salida: NpcType760 "TeleportAura" del cliente (aura azul en el suelo).</summary>
-        public static ushort PortalLook = 7600;
-        /// <summary>Posicion del portal dentro de la sala (se cambia con /botpk portal y se guarda en pkbot_portal.txt).</summary>
-        public static ushort PortalX = 50, PortalY = 44;
-        private const string PortalFile = "pkbot_portal.txt";
+        /// <summary>NPC aura (TeleportAura 7600) encima del NPC de entrada; abre el mismo dialogo.</summary>
+        public const uint AuraNpcId = 60502;
+        /// <summary>Mapa del cliente para la sala: copia de newarena con un portal verde (map/map/pkbotroom.7z,
+        /// registrado en ini/GameMap.dat como 900100). En el servidor se usa el mismo suelo de newarena.</summary>
+        public const uint RoomMapDoc = 900100;
+        /// <summary>Donde esta el portal en pkbotroom.DMap (esquina oeste de la sala).</summary>
+        public const ushort PortalX = 37, PortalY = 67;
+        /// <summary>Hasta 4 configuraciones guardadas por personaje (carpeta pkbot_configs, junto a MsgServer.exe).</summary>
+        public const int MaxSlots = 4;
+        private const string SlotsDir = "pkbot_configs";
 
-        static PkBotManager()
+        public static PkBotConfig[] LoadSlots(Character me)
         {
+            var slots = new PkBotConfig[MaxSlots];
             try
             {
-                if (System.IO.File.Exists(PortalFile))
+                string f = System.IO.Path.Combine(SlotsDir, me.Identity + ".txt");
+                if (System.IO.File.Exists(f))
                 {
-                    var p = System.IO.File.ReadAllText(PortalFile).Trim().Split(' ');
-                    PortalX = ushort.Parse(p[0]); PortalY = ushort.Parse(p[1]);
-                    if (p.Length > 2) PortalLook = ushort.Parse(p[2]);
+                    var lines = System.IO.File.ReadAllLines(f);
+                    for (int i = 0; i < MaxSlots && i < lines.Length; i++)
+                        slots[i] = lines[i].Trim().Length > 0 ? PkBotConfig.Parse(lines[i].Trim()) : null;
                 }
             }
             catch { }
+            return slots;
         }
 
-        public static void SavePortal()
+        public static void SaveSlots(Character me, PkBotConfig[] slots)
         {
-            try { System.IO.File.WriteAllText(PortalFile, PortalX + " " + PortalY + " " + PortalLook); } catch { }
+            try
+            {
+                System.IO.Directory.CreateDirectory(SlotsDir);
+                System.IO.File.WriteAllLines(System.IO.Path.Combine(SlotsDir, me.Identity + ".txt"),
+                    slots.Select(x => x != null ? x.Serialize() : ""));
+            }
+            catch (Exception ex) { ServerKernel.Log.SaveLog(ex.ToString(), true, LogType.EXCEPTION); }
+        }
+
+        /// <summary>El cliente avisa que salto a un portal: dentro de la sala del bot abre el dialogo de salida.</summary>
+        public static bool OnPortal(Character me)
+        {
+            var s = SessionOf(me);
+            if (s == null || !InRoom(me)) return false;
+            s.ShowExitDialog();
+            return true;
         }
         /// <summary>Destino al salir: Twin City, junto al NPC de entrada.</summary>
         public const uint ExitMap = 1002;
@@ -187,13 +241,59 @@ namespace MsgServer.Structures
             switch (option)
             {
                 case 0:
-                    d.AddText("Bienvenido a la Sala de Practica PK. Aqui te enfrentas a un bot que salta, esquiva y ataca como un jugador de arena. Tu lo configuras: clase, arma, habilidades, tamano y dificultad.");
-                    d.AddOption("Configurar mi bot", 1);
-                    if (cfg.Saved)
-                        d.AddOption("Entrar con mi ultima configuracion", 71);
+                {
+                    var slots = LoadSlots(me);
+                    d.AddText("Bienvenido a la Sala de Practica PK. Aqui te enfrentas a un bot que salta, esquiva y ataca como un jugador de arena. Configura uno nuevo o elige uno de tus bots guardados (hasta 4).");
+                    for (int i = 0; i < MaxSlots; i++)
+                        if (slots[i] != null)
+                            d.AddOption("Bot " + (i + 1) + ": " + slots[i].Short(), (byte)(81 + i));
+                    d.AddOption("Configurar un bot nuevo", 1);
                     d.AddOption("Salir", 255);
                     d.Show();
                     return;
+                }
+                case 81: case 82: case 83: case 84:
+                {
+                    var slot = LoadSlots(me)[option - 81];
+                    if (slot == null) goto case 0;
+                    Configs[me.Identity] = slot.Copy();
+                    cfg = Configs[me.Identity];
+                    cls = PkBotClass.Find(cfg.Class);
+                    d.AddText(Summary(cfg, cls));
+                    d.AddOption("Entrar a la sala", 71);
+                    d.AddOption("Borrar este bot", (byte)(111 + option - 81));
+                    d.AddOption("Volver", 0);
+                    d.Show();
+                    return;
+                }
+                case 101: case 102: case 103: case 104:
+                {
+                    var slots = LoadSlots(me);
+                    slots[option - 101] = cfg.Copy();
+                    SaveSlots(me, slots);
+                    d.AddText("Guardado como Bot " + (option - 100) + ". " + Summary(cfg, cls));
+                    d.AddOption("Entrar a la sala", 71);
+                    d.AddOption("Volver al inicio", 0);
+                    d.Show();
+                    return;
+                }
+                case 111: case 112: case 113: case 114:
+                {
+                    var slots = LoadSlots(me);
+                    slots[option - 111] = null;
+                    SaveSlots(me, slots);
+                    goto case 0;
+                }
+                case 75:
+                {
+                    var slots = LoadSlots(me);
+                    d.AddText("Elige donde guardar este bot (si la ranura tiene uno, se reemplaza).");
+                    for (int i = 0; i < MaxSlots; i++)
+                        d.AddOption("Ranura " + (i + 1) + ": " + (slots[i] != null ? slots[i].Short() : "(vacia)"), (byte)(101 + i));
+                    d.AddOption("Volver", 70);
+                    d.Show();
+                    return;
+                }
                 case 1:
                     d.AddText("Elige la clase de tu rival.");
                     for (int i = 0; i < PkBotClass.All.Length; i++)
@@ -232,12 +332,13 @@ namespace MsgServer.Structures
                 case 70:
                     d.AddText(Summary(cfg, cls));
                     d.AddOption("Entrar a la sala", 71);
+                    d.AddOption("Guardar este bot (max. 4)", 75);
                     d.AddOption("Reconfigurar", 1);
                     d.AddOption("Cancelar", 255);
                     d.Show();
                     return;
                 case 71:
-                    d.AddText("Suerte. Para salir habla con el NPC que esta dentro de la sala o escribe /botpk salir.");
+                    d.AddText("Suerte. Para salir salta al portal verde de la esquina oeste de la sala o escribe /botpk salir.");
                     d.AddOption("Gracias", 255);
                     d.Show();
                     Start(me, cfg);
@@ -320,7 +421,6 @@ namespace MsgServer.Structures
         public const int REVIVE_SECS = 5;
         public uint MapIdentity { get { return _map != null ? _map.Identity : 0; } }
         private long _diedAt;
-        private bool _leftPortal;
 
         private readonly Character _me;
         private readonly PkBotConfig _cfg;
@@ -362,7 +462,7 @@ namespace MsgServer.Structures
                 var dbMap = new DbDynamicMap
                 {
                     Identity = (uint)ServerKernel.NextQualifierMap(),
-                    MapDoc = 900000,
+                    MapDoc = PkBotManager.RoomMapDoc,
                     Name = "PkBotRoom",
                     Type = 7,
                     FileName = "newarena.DMap"
@@ -452,11 +552,28 @@ namespace MsgServer.Structures
         {
             var db = new DbNpc
             {
-                Id = PkBotManager.ExitNpcId, Name = "Portal", Type = 2, Lookface = PkBotManager.PortalLook,
+                Id = PkBotManager.ExitNpcId, Name = "Portal", Type = 2, Lookface = 0,
                 Mapid = _map.Identity, Cellx = PkBotManager.PortalX, Celly = PkBotManager.PortalY, Idxserver = -1
             };
+            // No se agrega al mapa (no se ve): solo sirve para que las respuestas del dialogo de salida lleguen aqui.
             _exitNpc = new GameNpc(db) { Name = "Portal", Map = _map };
-            _map.AddNpc(_exitNpc);
+        }
+
+        /// <summary>Al saltar al portal: aparta al jugador 2 celdas (para que el cliente suelte el portal) y pregunta si quiere salir.</summary>
+        public void ShowExitDialog()
+        {
+            try
+            {
+                _me.ChangeMap((ushort)(PkBotManager.PortalX + 2), (ushort)(PkBotManager.PortalY - 2), _map.Identity);
+                _me.InteractingNpc = _exitNpc;
+                var d = new TQDialog(_me);
+                d.SetAvatar(0);
+                d.AddText("Portal de salida. " + ScoreText() + " Quieres salir a Twin City?");
+                d.AddOption("Salir a Twin City", 1);
+                d.AddOption("Seguir peleando", 255);
+                d.Show();
+            }
+            catch (Exception ex) { ServerKernel.Log.SaveLog(ex.ToString(), true, LogType.EXCEPTION); }
         }
 
         public void OnPlayerDied()
@@ -549,15 +666,6 @@ namespace MsgServer.Structures
             long now = Environment.TickCount;
             _trail.Enqueue(new long[] { now, _me.MapX, _me.MapY });
             while (_trail.Count > 0 && now - _trail.Peek()[0] > 700) _trail.Dequeue();
-
-            // Portal de salida: al pisarlo (o quedar a 1 celda) sales a Twin City.
-            if (_me.IsAlive && _leftPortal && Calculations.GetDistance(_me.MapX, _me.MapY, PkBotManager.PortalX, PkBotManager.PortalY) <= 1)
-            {
-                PkBotManager.Stop(_me);
-                return;
-            }
-            if (Calculations.GetDistance(_me.MapX, _me.MapY, PkBotManager.PortalX, PkBotManager.PortalY) >= 3)
-                _leftPortal = true;
 
             if (!_me.IsAlive)
             {
@@ -780,7 +888,6 @@ namespace MsgServer.Structures
             try
             {
                 if (_bot != null && _map != null) _map.RemoveMonster(_bot);
-                if (_exitNpc != null && _map != null) _map.RemoveNpc(_exitNpc);
                 if (_map != null)
                 {
                     Map trash;

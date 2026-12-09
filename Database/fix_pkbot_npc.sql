@@ -6,3 +6,8 @@
 INSERT IGNORE INTO cq_npc (id, ownerid, playerid, name, type, lookface, idxserver, mapid, cellx, celly, datastr)
 SELECT 60500, 0, 0, 'PkBotMaster', 2, 2927, idxserver, 1002, 456, 395, datastr FROM cq_npc WHERE id = 1209;
 UPDATE cq_npc SET type = 2, lookface = 2927, mapid = 1002, cellx = 456, celly = 395 WHERE id = 60500;
+-- Aura sobre el NPC de entrada: NPC 60502 con aspecto 7600 (TeleportAura, la esfera azul) en la misma celda.
+-- Al hacerle clic abre el mismo dialogo que PkBotMaster.
+INSERT IGNORE INTO cq_npc (id, ownerid, playerid, name, type, lookface, idxserver, mapid, cellx, celly, datastr)
+SELECT 60502, 0, 0, 'PkBotAura', 2, 7600, idxserver, 1002, 456, 395, datastr FROM cq_npc WHERE id = 1209;
+UPDATE cq_npc SET type = 2, lookface = 7600, mapid = 1002, cellx = 456, celly = 395 WHERE id = 60502;
