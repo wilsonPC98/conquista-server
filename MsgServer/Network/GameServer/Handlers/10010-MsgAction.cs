@@ -35,6 +35,10 @@ namespace MsgServer.Network.GameServer.Handlers
                 return;
 
             Character pUser = pClient.Character;
+            // /autotest: mientras corre, se ignoran los movimientos reales del cliente (evita desincronizar y desconectar).
+            if (pUser != null && (pMsg.Action == GeneralActionType.JUMP || pMsg.Action == GeneralActionType.USE_PORTAL
+                || pMsg.Action == GeneralActionType.CHANGE_MAP) && MsgServer.Structures.AutoTest.Blocks(pUser))
+                return;
             switch (pMsg.Action)
             {
                 #region 74 - Set Location

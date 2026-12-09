@@ -49,6 +49,21 @@ namespace MsgServer.Structures
             });
         }
 
+        [ThreadStatic] private static bool _injecting;
+
+        /// <summary>True si el personaje esta en autotest y el paquete NO lo inyecta el propio autotest.</summary>
+        public static bool Blocks(Character me)
+        {
+            return !_injecting && Running.TryGetValue(me.Identity, out bool on) && on;
+        }
+
+        private static void Inject(Character me, MsgAction msg)
+        {
+            _injecting = true;
+            try { Handlers.HandleAction(me.Owner, msg); }
+            finally { _injecting = false; }
+        }
+
         private static bool Active(Character me) { return Running.TryGetValue(me.Identity, out bool on) && on; }
 
         private static async Task RunAsync(Character me, List<uint> maps)
@@ -115,14 +130,14 @@ namespace MsgServer.Structures
                         if (!Active(me)) break;
                         var jump = new MsgAction(me.Identity, (ushort)step.X, (ushort)step.Y, GeneralActionType.JUMP);
                         jump.X = me.MapX; jump.Y = me.MapY;
-                        Handlers.HandleAction(me.Owner, jump);
+                        Inject(me, jump);
                         await Task.Delay(StepDelayMs);
                     }
                     if (!Active(me)) break;
 
                     var use = new MsgAction(me.Identity, me.MapX, me.MapY, GeneralActionType.USE_PORTAL);
                     use.X = me.MapX; use.Y = me.MapY;
-                    Handlers.HandleAction(me.Owner, use);
+                    Inject(me, use);
                     await Task.Delay(StepDelayMs * 3);
                     bool good = me.MapIdentity == pw.PortalMap;
                     Report(me, good, label + (good ? "" : $" (termine en mapa {me.MapIdentity} {me.MapX},{me.MapY})"), ref ok, ref fail);

@@ -23,6 +23,7 @@ namespace MsgServer.Network.GameServer.Handlers
             if (pClient.Character != null && 
                 pClient.Character.Identity == pMsg.Identity)
             {
+                if (MsgServer.Structures.AutoTest.Blocks(pClient.Character)) return;
                 byte direction;
                 ushort x;
                 ushort y;
