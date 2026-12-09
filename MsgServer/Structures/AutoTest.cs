@@ -27,12 +27,12 @@ namespace MsgServer.Structures
             if (args == "stop")
             {
                 Running[me.Identity] = false;
-                me.Send("[AUTOTEST] Deteniendo...");
+                Say(me, "[AUTOTEST] Deteniendo...");
                 return;
             }
             if (Running.TryGetValue(me.Identity, out bool on) && on)
             {
-                me.Send("[AUTOTEST] Ya esta corriendo. Usa /autotest stop para detenerlo.");
+                Say(me, "[AUTOTEST] Ya esta corriendo. Usa /autotest stop para detenerlo.");
                 return;
             }
             var maps = new List<uint>();
@@ -44,12 +44,19 @@ namespace MsgServer.Structures
             Task.Run(async () =>
             {
                 try { await RunAsync(me, maps); }
-                catch (Exception ex) { me.Send("[AUTOTEST] Error: " + ex.Message); }
+                catch (Exception ex) { Say(me, "[AUTOTEST] Error: " + ex.Message); }
                 finally { Running[me.Identity] = false; }
             });
         }
 
         [ThreadStatic] private static bool _injecting;
+
+        /// <summary>Mensaje persistente en la ventana de chat + copia en gmlog/autotest.</summary>
+        private static void Say(Character me, string text)
+        {
+            me.Send(text, ChatTone.TALK);
+            try { ServerKernel.Log.SaveLog(text, true, "autotest", LogType.MESSAGE); } catch { }
+        }
 
         /// <summary>True si el personaje esta en autotest y el paquete NO lo inyecta el propio autotest.</summary>
         public static bool Blocks(Character me)
@@ -70,14 +77,14 @@ namespace MsgServer.Structures
         {
             uint homeMap = me.MapIdentity; ushort homeX = me.MapX, homeY = me.MapY;
             int ok = 0, fail = 0, skip = 0;
-            me.Send("[AUTOTEST] Inicio: mapas " + string.Join(", ", maps) + ". /autotest stop para parar.");
+            Say(me, "[AUTOTEST] Inicio: mapas " + string.Join(", ", maps) + ". /autotest stop para parar.");
 
             foreach (uint mapId in maps)
             {
                 if (!Active(me)) break;
                 if (!ServerKernel.Maps.TryGetValue(mapId, out Map map) || (!map.Loaded && !map.Load()))
                 {
-                    me.Send($"[AUTOTEST] Mapa {mapId}: no existe/no carga -> SALTADA");
+                    Say(me, $"[AUTOTEST] Mapa {mapId}: no existe/no carga -> SALTADA");
                     skip++;
                     continue;
                 }
@@ -90,7 +97,7 @@ namespace MsgServer.Structures
 
                 if (arrival == null)
                 {
-                    me.Send($"[AUTOTEST] Mapa {mapId}: sin punto de llegada en cq_portal -> SALTADA");
+                    Say(me, $"[AUTOTEST] Mapa {mapId}: sin punto de llegada en cq_portal -> SALTADA");
                     skip++;
                     continue;
                 }
@@ -108,7 +115,7 @@ namespace MsgServer.Structures
 
                 if (mine.Count == 0)
                 {
-                    me.Send($"[AUTOTEST] Mapa {mapId}: sin portales de salida definidos (info)");
+                    Say(me, $"[AUTOTEST] Mapa {mapId}: sin portales de salida definidos (info)");
                     continue;
                 }
 
@@ -123,7 +130,7 @@ namespace MsgServer.Structures
                     if (me.MapIdentity != mapId) { Report(me, false, label + ": no pude entrar al mapa", ref ok, ref fail); continue; }
 
                     var path = FindJumpPath(me.Map, me.MapX, me.MapY, (int)pw.PasswayIndex);
-                    if (path == null) { me.Send($"[AUTOTEST] {label}: SIN CAMINO desde la llegada (info)"); skip++; continue; }
+                    if (path == null) { Say(me, $"[AUTOTEST] {label}: SIN CAMINO desde la llegada (info)"); skip++; continue; }
 
                     foreach (var step in path)
                     {
@@ -145,13 +152,17 @@ namespace MsgServer.Structures
             }
 
             await Teleport(me, homeX, homeY, homeMap);
-            me.Send($"[AUTOTEST] FIN: OK={ok} FALLO={fail} SALTADAS={skip}. Volviste a donde estabas.");
+            await Task.Delay(700);
+            // Re-enviar NPCs/jugadores del mapa de origen (el cliente los pierde al cambiar de mapa).
+            me.Screen.Clear();
+            me.Screen.LoadSurroundings();
+            Say(me, $"[AUTOTEST] FIN: OK={ok} FALLO={fail} SALTADAS={skip}. Volviste a donde estabas.");
         }
 
         private static void Report(Character me, bool good, string text, ref int ok, ref int fail)
         {
             if (good) ok++; else fail++;
-            me.Send("[AUTOTEST] " + (good ? "OK    " : "FALLO ") + text);
+            Say(me, "[AUTOTEST] " + (good ? "OK    " : "FALLO ") + text);
         }
 
         private static Task Teleport(Character me, ushort x, ushort y, uint map)
