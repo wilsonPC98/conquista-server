@@ -564,7 +564,8 @@ namespace MsgServer.Structures
         {
             try
             {
-                _me.ChangeMap((ushort)(PkBotManager.PortalX + 2), (ushort)(PkBotManager.PortalY - 2), _map.Identity);
+                // Cambio de mapa completo dentro de la misma sala: cierra la pantalla de carga del portal en el cliente.
+                _me.ChangeMap((ushort)(PkBotManager.PortalX + 2), (ushort)(PkBotManager.PortalY - 2), _map.Identity, false, false, true);
                 _me.InteractingNpc = _exitNpc;
                 var d = new TQDialog(_me);
                 d.SetAvatar(0);

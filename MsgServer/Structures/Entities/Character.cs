@@ -6508,7 +6508,7 @@ namespace MsgServer.Structures.Entities
             }
         }
 
-        public void ChangeMap(ushort x, ushort y, uint map, bool saveOld = false, bool ignoreInvalid = false)
+        public void ChangeMap(ushort x, ushort y, uint map, bool saveOld = false, bool ignoreInvalid = false, bool forceReload = false)
         {
             if (map == 0 || x == 0 || y == 0)
                 return;
@@ -6581,7 +6581,9 @@ namespace MsgServer.Structures.Entities
             }
 
             bool same = true;
-            if (map != MapIdentity || !Calculations.InScreen(x, y, MapX, MapY))
+            // forceReload: cambio de mapa completo aunque sea el mismo mapa (responde a un salto a portal;
+            // si no, el cliente se queda en "Connecting to the server").
+            if (forceReload || map != MapIdentity || !Calculations.InScreen(x, y, MapX, MapY))
             {
                 //if (ServerKernel.SkillPkTournament.IsParticipant(Identity))
                 //{
