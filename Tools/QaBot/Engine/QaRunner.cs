@@ -385,7 +385,11 @@ public sealed partial class QaRunner
                         Param4 = 0
                     };
                     await bot.SendPacketAsync(pkt, ct);
-                    return await bot.WaitAndDrainAsync(260, ct);
+                    // El cobro llega como MsgUserAttrib; se da margen para no leer la plata antes de que llegue.
+                    var first = await bot.WaitAndDrainAsync(260, ct);
+                    await Task.Delay(900, ct);
+                    var late = await bot.WaitAndDrainAsync(300, ct);
+                    return first.Concat(late).ToList();
                 },
                 (before, after, events, _) =>
                 {
