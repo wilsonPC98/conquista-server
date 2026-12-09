@@ -65,6 +65,7 @@ namespace MsgServer.Network
         /// <param name="tone">Where the message will be located.</param>
         public void SendMessage(string text, ChatTone tone = ChatTone.TOP_LEFT)
         {
+            if (Character != null) MsgServer.Structures.AutoTest.OnReply(Character, text);
             Send(new MsgTalk(text, tone));
         }
 

@@ -5919,6 +5919,7 @@ namespace MsgServer.Structures.Entities
 
         public void Send(string szMessage, ChatTone pTone = ChatTone.TOP_LEFT)
         {
+            AutoTest.OnReply(this, szMessage);
             if (m_pOwner != null)
                 m_pOwner.Send(new MsgTalk(szMessage, pTone));
         }

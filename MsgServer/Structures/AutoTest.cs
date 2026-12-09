@@ -16,7 +16,7 @@ using ServerCore.Networking.Packets;
 
 namespace MsgServer.Structures
 {
-    public static class AutoTest
+    public static partial class AutoTest
     {
         private static readonly ConcurrentDictionary<uint, bool> Running = new ConcurrentDictionary<uint, bool>();
         private static readonly uint[] DefaultMaps = { 1002, 1077, 2055, 2054, 1999, 1217, 7003 };
@@ -34,6 +34,18 @@ namespace MsgServer.Structures
             if (Running.TryGetValue(me.Identity, out bool on) && on)
             {
                 Say(me, "[AUTOTEST] Ya esta corriendo. Usa /autotest stop para detenerlo.");
+                return;
+            }
+            if (args == "all" || args.StartsWith("all "))
+            {
+                Running[me.Identity] = true;
+                string filter = args.Length > 3 ? args.Substring(4).Trim() : "";
+                Task.Run(async () =>
+                {
+                    try { await RunAllAsync(me, filter); }
+                    catch (Exception ex) { Say(me, "[AUTOTEST] Error all: " + ex.Message); try { ServerKernel.Log.SaveLog(ex.ToString(), true, "autotest", LogType.EXCEPTION); } catch { } }
+                    finally { Running[me.Identity] = false; }
+                });
                 return;
             }
             if (args == "booth")

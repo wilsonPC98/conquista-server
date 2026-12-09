@@ -18,6 +18,10 @@ namespace ServerCore.Common
     {
         public const string STR_CONSOLE_MSG = "{0} - {1}";
 
+        /// <summary>Contador y cola de errores/excepciones registrados (lo usa /autotest all para detectar fallos).</summary>
+        public static long ErrorCount;
+        public static readonly System.Collections.Concurrent.ConcurrentQueue<string> RecentErrors = new System.Collections.Concurrent.ConcurrentQueue<string>();
+
         public const string STR_GMLOG_FORMAT = "{0} - {1}"; // {0} is message {1} is date
         public const string STR_GMLOG_FOLDER = "gmlog";
         public const string STR_GMLOG_SUBFOLDER = "yyyyMM";
@@ -101,6 +105,12 @@ namespace ServerCore.Common
             CheckFolders();
 
             string szDefault = szMessage;
+            if (ltLog == LogType.ERROR || ltLog == LogType.EXCEPTION)
+            {
+                System.Threading.Interlocked.Increment(ref ErrorCount);
+                RecentErrors.Enqueue(szDefault);
+                while (RecentErrors.Count > 300 && RecentErrors.TryDequeue(out string _)) { }
+            }
             szMessage = FormatSysString(szMessage, ltLog);
 
             string szFilePath = Path.Combine(_szMainDirectory, STR_SYSLOG_FOLDER, szFileName);
