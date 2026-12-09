@@ -692,7 +692,7 @@ namespace MsgServer.Network.GameServer.Handlers
                     {
                         pClient.Character.Booth.Destroy();
                     }
-                    if (!pClient.Character.Booth.Create())
+                    if (!pClient.Character.Booth.Create((ushort) pMsg.X, (ushort) pMsg.Y))
                     {
                         // El cliente ya se sento al pedir el puesto: lo ponemos de pie para que no quede trabado.
                         pClient.Character.Booth.ForceStand();

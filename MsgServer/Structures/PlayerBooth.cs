@@ -44,11 +44,17 @@ namespace MsgServer.Structures
             m_pMap = owner.Map;
         }
 
-        public bool Create()
+        public bool Create(ushort clientX = 0, ushort clientY = 0)
         {
             m_pMap = m_pOwner.Map;
             Items = new ConcurrentDictionary<uint, BoothItem>();
-            m_pNpc = m_pMap.GameObjects.Values.FirstOrDefault(x => x.MapX == m_pOwner.MapX - 2 && x.MapY == m_pOwner.MapY) as GameNpc;
+            m_pNpc = null;
+            // El cliente manda la posicion del puesto (= bandera + 3) en el paquete; en ese momento el
+            // personaje aun puede estar una casilla antes de su sitio final, asi que se busca primero ahi.
+            if (clientX >= 3)
+                m_pNpc = m_pMap.GameObjects.Values.OfType<GameNpc>().FirstOrDefault(x => x.MapX == clientX - 3 && x.MapY == clientY);
+            if (m_pNpc == null)
+                m_pNpc = m_pMap.GameObjects.Values.OfType<GameNpc>().FirstOrDefault(x => x.MapX == m_pOwner.MapX - 2 && x.MapY == m_pOwner.MapY);
             if (m_pNpc == null) return false;
             if (m_pNpc.Vending) return false;
 
