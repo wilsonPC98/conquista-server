@@ -35,6 +35,17 @@ namespace MsgServer.Structures
                 Say(me, "[AUTOTEST] Ya esta corriendo. Usa /autotest stop para detenerlo.");
                 return;
             }
+            if (args == "shop")
+            {
+                Running[me.Identity] = true;
+                Task.Run(async () =>
+                {
+                    try { await RunShopAsync(me); }
+                    catch (Exception ex) { Say(me, "[AUTOTEST] Error tienda: " + ex.Message); try { ServerKernel.Log.SaveLog(ex.ToString(), true, "autotest", LogType.EXCEPTION); } catch { } }
+                    finally { Running[me.Identity] = false; }
+                });
+                return;
+            }
             var maps = new List<uint>();
             foreach (var p in args.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
                 if (uint.TryParse(p, out uint id)) maps.Add(id);
@@ -194,6 +205,86 @@ namespace MsgServer.Structures
             me.Screen.Clear();
             me.Screen.LoadSurroundings();
             Say(me, $"[AUTOTEST] FIN: OK={ok} FALLO={fail} SALTADAS={skip}. Volviste a donde estabas.");
+        }
+
+        /// <summary>/bag: cuenta lo que el servidor cree que hay en la bolsa y lo vuelca al log autotest.</summary>
+        public static void Bag(Character me)
+        {
+            var items = me.Inventory.Items.Values.ToList();
+            Say(me, $"[BAG] El servidor cuenta {items.Count} items en la bolsa (maximo 40). Libres segun servidor: {me.Inventory.RemainingSpace()}");
+            foreach (var g in items.GroupBy(i => i.Type).OrderByDescending(g => g.Count()))
+            {
+                string name = ServerKernel.Itemtype.TryGetValue(g.Key, out var it) ? it.Name : "?";
+                try { ServerKernel.Log.SaveLog($"[BAG] tipo {g.Key} {name} x{g.Count()} posiciones={string.Join(",", g.Select(i => (int)i.Position).Distinct())}", true, "autotest", LogType.MESSAGE); } catch { }
+            }
+            Say(me, "[BAG] Detalle por tipo guardado en el log del servidor (syslog/autotest).");
+        }
+
+        /// <summary>/autotest shop: compra cada pergamino de mapa del Shopping Mall (2888), lo usa y restaura los CPs.</summary>
+        private static async Task RunShopAsync(Character me)
+        {
+            Say(me, "[AUTOTEST] Tienda: inicio. Se restauran tus CPs al terminar y se borran los items de prueba.");
+            Bag(me);
+            uint startEmoney = me.Emoney;
+            uint homeMap = me.MapIdentity; ushort homeX = me.MapX, homeY = me.MapY;
+            int ok = 0, fail = 0, skip = 0;
+
+            var scrolls = ServerKernel.Goods.Values
+                .Where(g => g.OwnerIdentity == 2888 && g.Itemtype >= 1060020 && g.Itemtype <= 1060039)
+                .Select(g => g.Itemtype).Distinct().OrderBy(t => t).ToList();
+            if (scrolls.Count == 0)
+                Say(me, "[AUTOTEST] Tienda: no hay pergaminos 10600xx en cq_goods del Shopping Mall (2888). Ese es el problema: el servidor no vende lo que el cliente muestra.");
+
+            foreach (uint type in scrolls)
+            {
+                if (!Active(me)) break;
+                string name = ServerKernel.Itemtype.TryGetValue(type, out var it) ? it.Name : "?";
+                string label = $"compra {type} {name}";
+                try
+                {
+                    if (me.Inventory.RemainingSpace() <= 0)
+                    { Report(me, false, label + $": bolsa llena segun el servidor ({me.Inventory.Items.Count} items)", ref ok, ref fail); continue; }
+
+                    uint before = me.Emoney;
+                    int countBefore = me.Inventory.Items.Values.Count(i => i.Type == type);
+                    var buy = new MsgItem { Identity = 2888, Action = ItemAction.BUY, Param1 = type, Param2 = 1, Param4 = 1 };
+                    Handlers.HandleItem(me, buy);
+                    await Task.Delay(500);
+
+                    uint paid = before >= me.Emoney ? before - me.Emoney : 0;
+                    var got = me.Inventory.Items.Values.Where(i => i.Type == type).ToList();
+                    if (paid > 0 && got.Count <= countBefore)
+                    { Report(me, false, label + $": COBRO {paid} CPs y NO llego el item", ref ok, ref fail); continue; }
+                    if (got.Count <= countBefore)
+                    { Report(me, false, label + ": no cobro ni entrego nada (compra ignorada, ver log)", ref ok, ref fail); continue; }
+
+                    var item = got.Last();
+                    uint mapBefore = me.MapIdentity;
+                    var use = new MsgItem { Identity = item.Identity, Action = ItemAction.USE, Param1 = 0 };
+                    Handlers.HandleItem(me, use);
+                    await Task.Delay(1200);
+                    bool moved = me.MapIdentity != mapBefore || me.MapX != homeX || me.MapY != homeY;
+                    Report(me, moved, label + $": cobro {paid} CPs, item recibido, usado -> mapa {me.MapIdentity} ({me.MapX},{me.MapY})" + (moved ? "" : " (NO teletransporto)"), ref ok, ref fail);
+
+                    // limpiar y volver
+                    foreach (var left in me.Inventory.Items.Values.Where(i => i.Type == type).ToList())
+                        me.Inventory.Remove(left.Identity);
+                    await Teleport(me, homeX, homeY, homeMap);
+                    await Task.Delay(StepDelayMs * 2);
+                }
+                catch (Exception ex)
+                {
+                    Report(me, false, label + ": excepcion " + ex.Message, ref ok, ref fail);
+                    try { ServerKernel.Log.SaveLog(ex.ToString(), true, "autotest", LogType.EXCEPTION); } catch { }
+                }
+            }
+
+            me.Emoney = startEmoney;
+            await Teleport(me, homeX, homeY, homeMap);
+            await Task.Delay(700);
+            me.Screen.Clear();
+            me.Screen.LoadSurroundings();
+            Say(me, $"[AUTOTEST] TIENDA FIN: OK={ok} FALLO={fail} SALTADAS={skip}. CPs restaurados a {startEmoney}.");
         }
 
         private static void Report(Character me, bool good, string text, ref int ok, ref int fail)

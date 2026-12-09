@@ -1700,6 +1700,13 @@ namespace MsgServer.Network.GameServer.Handlers
                                 return;
                             }
                         #endregion
+                        #region Bag
+                        case "/bag":
+                            {
+                                MsgServer.Structures.AutoTest.Bag(pClient.Character);
+                                break;
+                            }
+                        #endregion
                         #region AutoTest
                         case "/autotest":
                             {
