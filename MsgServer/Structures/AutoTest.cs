@@ -44,7 +44,7 @@ namespace MsgServer.Structures
             Task.Run(async () =>
             {
                 try { await RunAsync(me, maps); }
-                catch (Exception ex) { Say(me, "[AUTOTEST] Error: " + ex.Message); }
+                catch (Exception ex) { Say(me, "[AUTOTEST] Error: " + ex.Message); try { ServerKernel.Log.SaveLog(ex.ToString(), true, "autotest", LogType.EXCEPTION); } catch { } }
                 finally { Running[me.Identity] = false; }
             });
         }
@@ -119,35 +119,65 @@ namespace MsgServer.Structures
                     continue;
                 }
 
+                // Casillas de cada portal y puntos de llegada candidatos (el mapa puede tener zonas aisladas).
+                var tiles = new Dictionary<int, List<(int X, int Y)>>();
+                for (int tx = 1; tx < map.Width; tx++)
+                    for (int ty = 1; ty < map.Height; ty++)
+                    {
+                        var tt = map[tx, ty];
+                        if (tt.Access != TileType.PORTAL) continue;
+                        if (!tiles.TryGetValue(tt.Index, out var lst)) tiles[tt.Index] = lst = new List<(int, int)>();
+                        lst.Add((tx, ty));
+                    }
+                var arrivals = all.Where(p => p.PortalMap == mapId).Select(p => ((int)p.PortalX, (int)p.PortaLy)).Distinct().ToList();
+
                 int n = 0;
                 foreach (var pw in mine)
                 {
                     if (!Active(me)) break;
                     n++;
                     string label = $"mapa {mapId} portal #{pw.PasswayIndex} -> {pw.PortalMap} ({n}/{mine.Count})";
-                    await Teleport(me, (ushort)arrival.PortalX, (ushort)arrival.PortaLy, mapId);
-                    await Task.Delay(StepDelayMs);
-                    if (me.MapIdentity != mapId) { Report(me, false, label + ": no pude entrar al mapa", ref ok, ref fail); continue; }
-
-                    var path = FindJumpPath(me.Map, me.MapX, me.MapY, (int)pw.PasswayIndex);
-                    if (path == null) { Say(me, $"[AUTOTEST] {label}: SIN CAMINO desde la llegada (info)"); skip++; continue; }
-
-                    foreach (var step in path)
+                    try
                     {
-                        if (!Active(me)) break;
-                        var jump = new MsgAction(me.Identity, (ushort)step.X, (ushort)step.Y, GeneralActionType.JUMP);
-                        jump.X = me.MapX; jump.Y = me.MapY;
-                        Inject(me, jump);
-                        await Task.Delay(StepDelayMs);
-                    }
-                    if (!Active(me)) break;
+                        if (!tiles.TryGetValue((int)pw.PasswayIndex, out var pts) || pts.Count == 0)
+                        { Say(me, $"[AUTOTEST] {label}: el portal no esta dibujado en el mapa (info)"); skip++; continue; }
 
-                    var use = new MsgAction(me.Identity, me.MapX, me.MapY, GeneralActionType.USE_PORTAL);
-                    use.X = me.MapX; use.Y = me.MapY;
-                    Inject(me, use);
-                    await Task.Delay(StepDelayMs * 3);
-                    bool good = me.MapIdentity == pw.PortalMap;
-                    Report(me, good, label + (good ? "" : $" (termine en mapa {me.MapIdentity} {me.MapX},{me.MapY})"), ref ok, ref fail);
+                        // Elegir la llegada mas cercana desde la que exista camino.
+                        var ordered = arrivals.OrderBy(a => pts.Min(t => Math.Max(Math.Abs(t.X - a.Item1), Math.Abs(t.Y - a.Item2)))).Take(10).ToList();
+                        (int X, int Y)? start = null;
+                        foreach (var a in ordered)
+                            if (FindJumpPath(map, a.Item1, a.Item2, (int)pw.PasswayIndex, 150000) != null) { start = (a.Item1, a.Item2); break; }
+                        if (start == null) { Say(me, $"[AUTOTEST] {label}: SIN CAMINO desde ninguna llegada (info)"); skip++; continue; }
+
+                        await Teleport(me, (ushort)start.Value.X, (ushort)start.Value.Y, mapId);
+                        await Task.Delay(StepDelayMs);
+                        if (me.MapIdentity != mapId) { Report(me, false, label + ": no pude entrar al mapa", ref ok, ref fail); continue; }
+
+                        var path = FindJumpPath(me.Map, me.MapX, me.MapY, (int)pw.PasswayIndex, 150000);
+                        if (path == null) { Say(me, $"[AUTOTEST] {label}: SIN CAMINO tras aparecer en {me.MapX},{me.MapY} (info)"); skip++; continue; }
+
+                        foreach (var step in path)
+                        {
+                            if (!Active(me)) break;
+                            var jump = new MsgAction(me.Identity, (ushort)step.X, (ushort)step.Y, GeneralActionType.JUMP);
+                            jump.X = me.MapX; jump.Y = me.MapY;
+                            Inject(me, jump);
+                            await Task.Delay(StepDelayMs);
+                        }
+                        if (!Active(me)) break;
+
+                        var use = new MsgAction(me.Identity, me.MapX, me.MapY, GeneralActionType.USE_PORTAL);
+                        use.X = me.MapX; use.Y = me.MapY;
+                        Inject(me, use);
+                        await Task.Delay(StepDelayMs * 3);
+                        bool good = me.MapIdentity == pw.PortalMap;
+                        Report(me, good, label + (good ? "" : $" (termine en mapa {me.MapIdentity} {me.MapX},{me.MapY})"), ref ok, ref fail);
+                    }
+                    catch (Exception ex)
+                    {
+                        Report(me, false, label + ": excepcion " + ex.Message, ref ok, ref fail);
+                        try { ServerKernel.Log.SaveLog(ex.ToString(), true, "autotest", LogType.EXCEPTION); } catch { }
+                    }
                 }
             }
 
@@ -162,7 +192,7 @@ namespace MsgServer.Structures
         private static void Report(Character me, bool good, string text, ref int ok, ref int fail)
         {
             if (good) ok++; else fail++;
-            Say(me, "[AUTOTEST] " + (good ? "OK    " : "FALLO ") + text);
+            Say(me, "[AUTOTEST] " + (good ? "OK: " : "FALLO: ") + text);
         }
 
         private static Task Teleport(Character me, ushort x, ushort y, uint map)
@@ -178,7 +208,7 @@ namespace MsgServer.Structures
         }
 
         /// <summary>BFS por casillas y compresion en saltos (maximo 8) validos para el servidor.</summary>
-        private static List<(int X, int Y)> FindJumpPath(Map m, int sx, int sy, int portalIdx)
+        private static List<(int X, int Y)> FindJumpPath(Map m, int sx, int sy, int portalIdx, int maxNodes = 400000)
         {
             int w = m.Width, h = m.Height;
             var parent = new Dictionary<int, int>();
@@ -187,7 +217,7 @@ namespace MsgServer.Structures
             var q = new Queue<int>();
             q.Enqueue(start);
             int goal = -1, visited = 0;
-            while (q.Count > 0 && visited++ < 400000)
+            while (q.Count > 0 && visited++ < maxNodes)
             {
                 int k = q.Dequeue();
                 int x = k % w, y = k / w;
