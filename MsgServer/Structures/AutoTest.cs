@@ -118,7 +118,33 @@ namespace MsgServer.Structures
             finally { _injecting = false; }
         }
 
-        private static bool Active(Character me) { return me.Owner != null && Running.TryGetValue(me.Identity, out bool on) && on; }
+        private static bool Active(Character me) { return me.Owner != null && me.Map != null && Running.TryGetValue(me.Identity, out bool on) && on; }
+
+        private static readonly ConcurrentDictionary<uint, DateTime> LastHold = new ConcurrentDictionary<uint, DateTime>();
+
+        /// <summary>Movimiento del cliente bloqueado por el autotest: se le corrige la posicion (Kickback) para que no se desincronice.</summary>
+        public static void HoldInPlace(Character me)
+        {
+            try
+            {
+                if (me == null || me.Map == null) return;
+                DateTime now = DateTime.Now;
+                if (LastHold.TryGetValue(me.Identity, out DateTime last) && (now - last).TotalMilliseconds < 250) return;
+                LastHold[me.Identity] = now;
+                me.Kickback(me.MapX, me.MapY);
+            }
+            catch { }
+        }
+
+        /// <summary>Uso de item pedido por el CLIENTE durante el autotest: se bloquea y se anota.</summary>
+        public static bool BlockClientItem(Character me, uint itemId)
+        {
+            if (me == null || !Blocks(me)) return false;
+            string what = itemId.ToString();
+            try { if (me.Inventory.Items.TryGetValue(itemId, out Item it)) what = it.Type + " " + it.Itemtype.Name; } catch { }
+            try { ServerKernel.Log.SaveLog("[AUTOTEST] Bloqueado: el cliente intento usar el item " + what + " durante la prueba", true, "autotest", LogType.MESSAGE); } catch { }
+            return true;
+        }
 
         private static async Task RunAsync(Character me, List<uint> maps)
         {

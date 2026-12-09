@@ -43,7 +43,12 @@ namespace MsgServer.Network.GameServer
             if (pClient == null || pClient.Character == null)
                 return;
 
-            Handlers.Handlers.HandleItem(pClient.Character, new MsgItem(pBuffer));
+            var pItemMsg = new MsgItem(pBuffer);
+            // /autotest: el cliente no puede usar items (p.ej. pergaminos de mapa) mientras corre la prueba: moverian al personaje.
+            if ((pItemMsg.Action == ItemAction.USE || pItemMsg.Action == ItemAction.EQUIP)
+                && MsgServer.Structures.AutoTest.BlockClientItem(pClient.Character, pItemMsg.Identity))
+                return;
+            Handlers.Handlers.HandleItem(pClient.Character, pItemMsg);
         }
         #endregion
         #region 1015 - MsgName

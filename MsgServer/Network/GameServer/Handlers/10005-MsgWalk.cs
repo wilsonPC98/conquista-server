@@ -23,7 +23,11 @@ namespace MsgServer.Network.GameServer.Handlers
             if (pClient.Character != null && 
                 pClient.Character.Identity == pMsg.Identity)
             {
-                if (MsgServer.Structures.AutoTest.Blocks(pClient.Character)) return;
+                if (MsgServer.Structures.AutoTest.Blocks(pClient.Character))
+                {
+                    MsgServer.Structures.AutoTest.HoldInPlace(pClient.Character); // devuelve al cliente a la casilla real (sin esto se ve caminando solo)
+                    return;
+                }
                 byte direction;
                 ushort x;
                 ushort y;

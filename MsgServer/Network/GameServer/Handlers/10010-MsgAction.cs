@@ -38,7 +38,10 @@ namespace MsgServer.Network.GameServer.Handlers
             // /autotest: mientras corre, se ignoran los movimientos reales del cliente (evita desincronizar y desconectar).
             if (pUser != null && (pMsg.Action == GeneralActionType.JUMP || pMsg.Action == GeneralActionType.USE_PORTAL
                 || pMsg.Action == GeneralActionType.CHANGE_MAP) && MsgServer.Structures.AutoTest.Blocks(pUser))
+            {
+                MsgServer.Structures.AutoTest.HoldInPlace(pUser);
                 return;
+            }
             switch (pMsg.Action)
             {
                 #region 74 - Set Location

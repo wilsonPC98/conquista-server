@@ -20,45 +20,49 @@ using ServerCore.Networking.Packets;
 
 namespace MsgServer.Structures
 {
-    /// <summary>Teclas simuladas hacia la ventana del cliente (solo Windows; en otro sistema no hace nada).</summary>
+    /// <summary>
+    /// Control de la ventana del cliente (solo Windows): teclas, clic y LECTURA DE PANTALLA para saber si un panel
+    /// esta abierto de verdad. Nada se hace "a ciegas": no se hace clic si la ventana Estado no esta abierta
+    /// (un clic en el suelo haria caminar al personaje).
+    /// Posiciones tomadas de ini\GUI.ini del cliente: Estado [0-131] x=0 y=65 262x500 (entra deslizandose, FlyDir=1),
+    /// boton de equipo [131-1506] x=0 y=170 37x37, Inventario [0-153] pegado arriba a la derecha 270x502.
+    /// </summary>
     internal static class WinInput
     {
         [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr h);
+        [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr h);
         [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr h, int cmd);
+        [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr h);
         [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr h, out RECT r);
         [DllImport("user32.dll")] private static extern bool ClientToScreen(IntPtr h, ref POINT p);
         [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+        [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT p);
         [DllImport("user32.dll")] private static extern void mouse_event(uint f, uint dx, uint dy, uint d, UIntPtr e);
+        [DllImport("user32.dll")] private static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+        [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr h);
+        [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr h, IntPtr dc);
+        [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr dc);
+        [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleBitmap(IntPtr dc, int w, int h);
+        [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
+        [DllImport("gdi32.dll")] private static extern bool BitBlt(IntPtr dst, int x, int y, int w, int h, IntPtr src, int sx, int sy, uint rop);
+        [DllImport("gdi32.dll")] private static extern int GetDIBits(IntPtr dc, IntPtr bmp, uint start, uint lines, [Out] int[] bits, ref BITMAPINFO bmi, uint usage);
+        [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr o);
+        [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
+
         [StructLayout(LayoutKind.Sequential)] private struct RECT { public int L, T, R, B; }
         [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
-
-        /// <summary>Clic en una posicion relativa (0..1) de la ventana del juego. Devuelve false si no hay ventana.</summary>
-        public static bool ClickRel(double fx, double fy)
+        [StructLayout(LayoutKind.Sequential)]
+        private struct BITMAPINFO
         {
-            if (!IsWindows) return false;
-            try
-            {
-                if (_hwnd == IntPtr.Zero && !Find()) return false;
-                Focus();
-                System.Threading.Thread.Sleep(150);
-                RECT r; if (!GetClientRect(_hwnd, out r)) return false;
-                var pt = new POINT { X = (int)((r.R - r.L) * fx), Y = (int)((r.B - r.T) * fy) };
-                ClientToScreen(_hwnd, ref pt);
-                SetCursorPos(pt.X, pt.Y);
-                System.Threading.Thread.Sleep(120);
-                mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
-                System.Threading.Thread.Sleep(60);
-                mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
-                return true;
-            }
-            catch { return false; }
+            public int biSize, biWidth, biHeight; public short biPlanes, biBitCount;
+            public int biCompression, biSizeImage, biXPels, biYPels, biClrUsed, biClrImportant; public int c0;
         }
-
-        [DllImport("user32.dll")] private static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 
         private static IntPtr _hwnd = IntPtr.Zero;
         public static bool IsWindows { get { return RuntimeInformation.IsOSPlatform(OSPlatform.Windows); } }
+        /// <summary>False si la pantalla no se puede leer (todo negro): entonces se trabaja con tiempos fijos.</summary>
+        public static bool CanSee = true;
 
         public static bool Find()
         {
@@ -83,23 +87,31 @@ namespace MsgServer.Structures
             return false;
         }
 
+        private static bool Ready()
+        {
+            if (!IsWindows) return false;
+            if (_hwnd == IntPtr.Zero || !IsWindow(_hwnd)) return Find();
+            return true;
+        }
+
         public static void Focus()
         {
-            if (!IsWindows) return;
+            if (!Ready()) return;
             try
             {
-                if (_hwnd == IntPtr.Zero && !Find()) return;
-                keybd_event(0x12, 0, 0, UIntPtr.Zero);          // Alt: permite cambiar el foco desde otro proceso
+                if (GetForegroundWindow() == _hwnd) return;      // ya tiene el foco: no tocar nada
                 if (IsIconic(_hwnd)) ShowWindow(_hwnd, 9);
+                keybd_event(0x12, 0, 0, UIntPtr.Zero);          // Alt: permite cambiar el foco desde otro proceso
                 SetForegroundWindow(_hwnd);
                 keybd_event(0x12, 0, 2, UIntPtr.Zero);
+                System.Threading.Thread.Sleep(120);
             }
             catch { }
         }
 
         public static void Tap(char c)
         {
-            if (!IsWindows) return;
+            if (!Ready()) return;
             byte vk, scan;
             switch (char.ToUpperInvariant(c))
             {
@@ -110,12 +122,123 @@ namespace MsgServer.Structures
             try
             {
                 Focus();
-                System.Threading.Thread.Sleep(150);
                 keybd_event(vk, scan, 0, UIntPtr.Zero);
-                System.Threading.Thread.Sleep(80);
+                System.Threading.Thread.Sleep(60);
                 keybd_event(vk, scan, 2, UIntPtr.Zero);
             }
             catch { }
+        }
+
+        /// <summary>Clic en un punto de la ventana (pixeles del area del juego). Devuelve el raton a donde estaba.</summary>
+        public static bool Click(int x, int y)
+        {
+            if (!Ready()) return false;
+            try
+            {
+                Focus();
+                var pt = new POINT { X = x, Y = y };
+                ClientToScreen(_hwnd, ref pt);
+                GetCursorPos(out POINT old);
+                SetCursorPos(pt.X, pt.Y);
+                System.Threading.Thread.Sleep(40);
+                mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+                System.Threading.Thread.Sleep(50);
+                mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+                System.Threading.Thread.Sleep(30);
+                SetCursorPos(old.X, old.Y);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        public static int ClientWidth()
+        {
+            if (!Ready()) return 1920;
+            RECT r; return GetClientRect(_hwnd, out r) && r.R > 0 ? r.R - r.L : 1920;
+        }
+
+        /// <summary>Copia de un rectangulo del area del juego (BGRA). null si no se pudo.</summary>
+        public static int[] Grab(int x, int y, int w, int h)
+        {
+            if (!Ready()) return null;
+            IntPtr scr = IntPtr.Zero, mem = IntPtr.Zero, bmp = IntPtr.Zero, old = IntPtr.Zero;
+            try
+            {
+                var pt = new POINT { X = x, Y = y };
+                ClientToScreen(_hwnd, ref pt);
+                scr = GetDC(IntPtr.Zero);
+                mem = CreateCompatibleDC(scr);
+                bmp = CreateCompatibleBitmap(scr, w, h);
+                old = SelectObject(mem, bmp);
+                if (!BitBlt(mem, 0, 0, w, h, scr, pt.X, pt.Y, 0x00CC0020 | 0x40000000)) return null;
+                SelectObject(mem, old); old = IntPtr.Zero;
+                var bmi = new BITMAPINFO { biSize = 40, biWidth = w, biHeight = -h, biPlanes = 1, biBitCount = 32 };
+                var px = new int[w * h];
+                if (GetDIBits(mem, bmp, 0, (uint)h, px, ref bmi, 0) == 0) return null;
+                return px;
+            }
+            catch { return null; }
+            finally
+            {
+                try { if (old != IntPtr.Zero) SelectObject(mem, old); if (bmp != IntPtr.Zero) DeleteObject(bmp); if (mem != IntPtr.Zero) DeleteDC(mem); if (scr != IntPtr.Zero) ReleaseDC(IntPtr.Zero, scr); } catch { }
+            }
+        }
+
+        // ---- firma de la ventana Estado (marco, titulo "Battle Power", Help/Close): x, y, R, G, B en pixeles del juego
+        private static readonly int[][] StatusFrame =
+        {
+            new[]{73,94,11,41,57}, new[]{117,94,46,55,71}, new[]{135,94,16,53,79}, new[]{149,94,16,65,90}, new[]{109,505,24,52,63},
+            new[]{69,511,24,48,63}, new[]{219,517,38,65,82}, new[]{231,529,38,63,85}, new[]{251,154,35,61,77}, new[]{249,232,35,61,77},
+            new[]{251,308,38,66,85}, new[]{251,422,35,63,77}, new[]{160,97,99,89,57}, new[]{216,97,107,93,57}, new[]{182,103,35,64,79},
+            new[]{228,109,33,51,71}, new[]{40,122,33,24,16}, new[]{48,166,33,59,77}, new[]{48,224,44,72,93}, new[]{44,402,25,41,55}
+        };
+        // ---- letras de la pagina de datos (Name:, Level:, Class: ...): si no estan, se ve la pagina de equipo
+        private static readonly int[][] StatusText =
+        {
+            new[]{53,130,255,223,165}, new[]{63,136,198,178,140}, new[]{61,156,214,190,148}, new[]{53,177,214,195,156}, new[]{80,183,206,186,148},
+            new[]{84,202,198,182,148}, new[]{80,205,239,207,165}, new[]{64,225,181,169,140}, new[]{85,228,247,219,165}, new[]{53,247,206,186,148},
+            new[]{53,252,231,207,156}, new[]{71,271,206,182,140}, new[]{94,274,247,219,165}, new[]{55,292,247,215,165}
+        };
+        public const int EquipBtnX = 18, EquipBtnY = 65 + 170 + 18;
+
+        private static double Match(int[] px, int w, int[][] sig, int tol)
+        {
+            int m = 0;
+            foreach (var s in sig)
+            {
+                int v = px[s[1] * w + s[0]];
+                int b = v & 0xFF, g = (v >> 8) & 0xFF, r = (v >> 16) & 0xFF;
+                if (Math.Abs(r - s[2]) <= tol && Math.Abs(g - s[3]) <= tol && Math.Abs(b - s[4]) <= tol) m++;
+            }
+            return (double)m / sig.Length;
+        }
+
+        /// <summary>-1 = no se puede ver, 0 = Estado cerrado, 1 = abierto en Datos, 2 = abierto en Equipo.</summary>
+        public static int StatusState()
+        {
+            int[] px = Grab(0, 0, 262, 565);
+            if (px == null) { CanSee = false; return -1; }
+            long sum = 0; for (int i = 0; i < px.Length; i += 97) sum += px[i] & 0xFFFFFF;
+            if (sum == 0) { CanSee = false; return -1; }
+            CanSee = true;
+            if (Match(px, 262, StatusFrame, 26) < 0.6) return 0;
+            return Match(px, 262, StatusText, 40) >= 0.45 ? 1 : 2;
+        }
+
+        /// <summary>Proporcion de pixeles con el color azul de las ventanas del juego en la zona del Inventario (sube al abrirlo).</summary>
+        public static double InventoryScore()
+        {
+            int w = ClientWidth();
+            int[] px = Grab(Math.Max(0, w - 270), 0, 270, 502);
+            if (px == null) return -1;
+            int n = 0, m = 0;
+            for (int y = 0; y < 502; y += 5)
+                for (int x = 0; x < 270; x += 5)
+                {
+                    int v = px[y * 270 + x]; int b = v & 0xFF, g = (v >> 8) & 0xFF, r = (v >> 16) & 0xFF;
+                    n++; if (b >= r + 20 && g >= r + 8 && b <= 150 && r <= 80) m++;
+                }
+            return (double)m / n;
         }
     }
 
@@ -124,8 +247,6 @@ namespace MsgServer.Structures
         private const string NotesPath = @"C:\Juegos\COMANDOS-MAXPRO.txt";
         private static int ShowMs = 5000;
         private static bool _fast;   // /autotest all x1   // segundos por prueba (1s..5s), se cambia con /autotest all 3s
-        // Pestana de equipo de la ventana Estado: icono del hombre, 2da opcion de la columna izquierda (fraccion de la ventana del juego)
-        private const double EquipTabX = 20.0 / 1859, EquipTabY = 255.0 / 1079;
 
         private static readonly ConcurrentDictionary<uint, List<string>> Captures = new ConcurrentDictionary<uint, List<string>>();
 
@@ -310,28 +431,105 @@ namespace MsgServer.Structures
             for (int t = 0; t < ms && Active(me); t += 250) await Task.Delay(Math.Min(250, ms - t));
         }
 
+        // ------------------------------------------------------------------ paneles del cliente (con verificacion en pantalla)
+        private static readonly List<string> PanelNotes = new List<string>();
+
+        private static async Task<bool> Until(Func<bool> cond, int ms)
+        {
+            for (int t = 0; t <= ms; t += 60) { if (cond()) return true; await Task.Delay(60); }
+            return cond();
+        }
+
+        /// <summary>Deja la ventana Estado abierta (open=true) o cerrada. Comprueba en pantalla; reintenta una vez.</summary>
+        private static async Task<bool> SetStatus(bool open)
+        {
+            if (!WinInput.CanSee) { WinInput.Tap('S'); await Task.Delay(open ? 900 : 300); return true; }   // sin vista: tiempos fijos
+            for (int intento = 0; intento < 2; intento++)
+            {
+                int st = WinInput.StatusState();
+                if (st < 0) { WinInput.Tap('S'); await Task.Delay(open ? 900 : 300); return true; }
+                if ((st > 0) == open) return true;
+                WinInput.Tap('S');
+                // entra deslizandose desde la izquierda: se espera a que este completa antes de seguir
+                if (await Until(() => (WinInput.StatusState() > 0) == open, 1500)) return true;
+            }
+            return false;
+        }
+
+        private static async Task<bool> ShowEquipTab()
+        {
+            if (!WinInput.CanSee) { WinInput.Click(WinInput.EquipBtnX, WinInput.EquipBtnY); await Task.Delay(150); return true; }
+            for (int intento = 0; intento < 2; intento++)
+            {
+                int st = WinInput.StatusState();
+                if (st == 2) return true;
+                if (st != 1) return false;        // NUNCA clic si Estado no esta abierto: el clic caeria en el suelo y el PJ caminaria
+                WinInput.Click(WinInput.EquipBtnX, WinInput.EquipBtnY);
+                if (await Until(() => WinInput.StatusState() == 2, 600)) return true;
+            }
+            return false;
+        }
+
+        private static bool _invBlind;
+
+        private static async Task<bool> SetInventory(bool open)
+        {
+            double s0 = _invBlind ? -1 : WinInput.InventoryScore();
+            if (s0 < 0 || !WinInput.CanSee) { WinInput.Tap('I'); await Task.Delay(250); return true; }
+            WinInput.Tap('I');
+            double s1 = s0;
+            if (!await Until(() => { s1 = WinInput.InventoryScore(); return Math.Abs(s1 - s0) >= 0.10; }, 800))
+            {
+                _invBlind = true;                             // no se distingue en pantalla: desde ahora, solo la tecla
+                return true;
+            }
+            if ((s1 > s0) == open) return true;               // quedo como se queria
+            WinInput.Tap('I');                                // estaba al reves: otra pulsacion lo corrige
+            double s2 = s1;
+            await Until(() => { s2 = WinInput.InventoryScore(); return Math.Abs(s2 - s1) >= 0.10; }, 800);
+            return (s2 > s1) == open;
+        }
+
+        /// <summary>Comprueba al inicio que la lectura de pantalla de la ventana Estado funciona; si no, modo de tiempos fijos.</summary>
+        private static async Task Calibrate()
+        {
+            WinInput.CanSee = true; _invBlind = false;
+            int st = WinInput.StatusState();
+            if (st < 0) return;                                           // no se puede leer: tiempos fijos
+            if (st > 0) { await SetStatus(false); return; }               // estaba abierta y se reconoce: se cierra
+            WinInput.Tap('S');
+            if (await Until(() => WinInput.StatusState() > 0, 1800)) { await SetStatus(false); return; }
+            WinInput.CanSee = false;                                      // la firma no coincide en este equipo
+            WinInput.Tap('S'); await Task.Delay(400);                     // cerrar la que se abrio
+        }
+
         private static async Task ShowPanels(Character me, string keys, int ms)
         {
-            if (string.IsNullOrEmpty(keys)) { await Wait(me, ms); return; }
-            if (keys == "SE")   // Estado: mitad del tiempo en la pagina de datos y mitad en la pestana de equipo
+            if (string.IsNullOrEmpty(keys) || !Active(me)) { await Wait(me, ms); return; }
+            if (keys == "SE")   // Estado -> (0.3 s) -> pestana Equipo -> (0.5 s) -> cerrar
             {
-                WinInput.Tap('S');
-                await Wait(me, _fast ? 300 : ms / 2);        // x1: 0.3 s hasta el cambio a la pestana de equipo
-                WinInput.ClickRel(EquipTabX, EquipTabY);
-                await Wait(me, _fast ? 500 : ms / 2);        // x1: equipo 0.5 s
-                WinInput.Tap('S');
-                await Task.Delay(_fast ? 100 : 350);
+                if (!await SetStatus(true)) PanelNotes.Add("no se pudo abrir Estado (S)");
+                await Wait(me, _fast ? 300 : ms / 2);
+                if (Active(me) && !await ShowEquipTab()) PanelNotes.Add("no se pudo mostrar la pestana de equipo");
+                await Wait(me, _fast ? 500 : ms / 2);
+                if (!await SetStatus(false)) PanelNotes.Add("no se pudo cerrar Estado (S)");
                 return;
             }
-            int each = ms / keys.Length;
-            foreach (char c in keys)
+            if (keys == "S")
             {
-                if (!Active(me)) return;
-                WinInput.Tap(c);
-                await Wait(me, each);
-                WinInput.Tap(c);
-                await Task.Delay(_fast ? 100 : 350);
+                if (!await SetStatus(true)) PanelNotes.Add("no se pudo abrir Estado (S)");
+                await Wait(me, ms);
+                if (!await SetStatus(false)) PanelNotes.Add("no se pudo cerrar Estado (S)");
+                return;
             }
+            if (keys == "I")
+            {
+                if (!await SetInventory(true)) PanelNotes.Add("no se pudo abrir Inventario (I)");
+                await Wait(me, ms);
+                if (!await SetInventory(false)) PanelNotes.Add("no se pudo cerrar Inventario (I)");
+                return;
+            }
+            await Wait(me, ms);
         }
 
         private static readonly string[] BadWords = { "failed", "fallo", "error", "exception", "invalid", "no se pudo", "no existe", "unknown" };
@@ -376,7 +574,7 @@ namespace MsgServer.Structures
             }
             catch (Exception ex) { err = "excepcion: " + ex.GetType().Name + ": " + ex.Message; }
             // el cliente necesita tiempo para recibir el equipo nuevo ANTES de abrir Estado (si no, enseña el de la clase anterior)
-            await Task.Delay(st.Show == "SE" ? (_fast ? 1200 : 1500) : (_fast ? 150 : 600));
+            await Task.Delay(st.Show == "SE" ? (_fast ? 400 : 800) : (_fast ? 150 : 600));   // que el cliente reciba el equipo/datos nuevos
             // ningun comando debe mover al personaje (salvo las subpruebas de viaje): si lo movio, se devuelve y queda anotado
             if (custom == null && me.Owner != null && (me.MapIdentity != posMap || me.MapX != posX || me.MapY != posY))
             {
@@ -402,7 +600,9 @@ namespace MsgServer.Structures
 
             if (custom == null)
             {
+                PanelNotes.Clear();
                 await ShowPanels(me, st.Show, st.Dwell);
+                foreach (string pn in PanelNotes) res.Causes.Add("pantalla: " + pn);
                 if (st.Twice && Active(me)) { Run(me, st.Cmd); await Wait(me, st.Dwell); }
                 if (st.After != null) { try { Run(me, st.After); } catch { } }
             }
@@ -427,7 +627,7 @@ namespace MsgServer.Structures
                 else if (w.Equals("sinmover", StringComparison.OrdinalIgnoreCase)) noMove = true;
                 else words.Add(w);
             }
-            if (_fast) { ShowMs = 500; StepDelayMs = 100; BoothShowTicks = 1; }   // x1: todo 0.5 s, mapas 0.3 s
+            if (_fast) { ShowMs = 500; StepDelayMs = 150; BoothShowTicks = 1; }   // x1: todo 0.5 s, mapas 0.3 s
             string f = string.Join(" ", words);
             string fl = f.ToLowerInvariant();
             bool onlyAuras = fl == "auras" || fl == "aura", onlyEffects = fl == "efectos" || fl == "efecto", onlySubs = fl == "pruebas";
@@ -460,10 +660,18 @@ namespace MsgServer.Structures
             bool win = WinInput.Find();
             uint homeMap = me.MapIdentity; ushort homeX = me.MapX, homeY = me.MapY;
             uint eBefore = me.Emoney, sBefore = me.Silver; byte lvBefore = me.Level; int clsBefore = ClassOf(me.Profession);
-            Say(me, string.Format("[AUTOTEST] TODO: {0} pruebas del block de notas ({1}). Cada una ~" + (ShowMs / 1000) + " s en pantalla. {2}",
+            Say(me, string.Format("[AUTOTEST] TODO: {0} pruebas del block de notas ({1}). Cada una ~" + (ShowMs / 1000.0).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " s en pantalla. {2}",
                 total, NotesPath, win ? "Ventana del juego encontrada: abro Inventario (I) y Estado (S) solo." : "No encontre la ventana del juego: se ejecuta igual, pero abre I / S a mano para verlas."));
             Say(me, "[AUTOTEST] OJO: esto cambia tu equipo, bolsa, nivel y CPs; al final te deja otra vez tu clase (" + (ClassName(clsBefore) ?? "actual") + ") y tus CPs/oro. /autotest stop lo corta.");
             await Wait(me, 3000);
+            if (win)
+            {
+                // punto de partida conocido: Estado e Inventario cerrados
+                await Calibrate();
+                if (WinInput.CanSee && WinInput.InventoryScore() > 0.45) await SetInventory(false);
+                Say(me, WinInput.CanSee ? "[AUTOTEST] Leo la pantalla del juego: cada panel se comprueba antes de seguir."
+                                        : "[AUTOTEST] No puedo leer la pantalla del juego (pantalla completa exclusiva?): uso tiempos fijos.");
+            }
 
             var results = new List<Result>(); int idx = 0;
             var started = DateTime.Now;
@@ -481,10 +689,17 @@ namespace MsgServer.Structures
 
             // ---- restaurar
             bool stopped = !Active(me);
+            bool offline = me.Owner == null || me.Map == null;
+            if (offline)
+            {
+                // el jugador salio del juego: no se toca nada mas del personaje (ya se guardo al salir)
+                try { ServerKernel.Log.SaveLog("[AUTOTEST] El jugador salio del juego en la prueba " + idx + ": se detiene sin restaurar.", true, "autotest", LogType.MESSAGE); } catch { }
+            }
             try
             {
-                if (me.Owner != null)
+                if (!offline)
                 {
+                    if (win) { try { await SetStatus(false); } catch { } }
                     Run(me, "/infinito off"); Run(me, "/state visible");
                     if (ClassName(clsBefore) != null) { Run(me, "/maxpro " + ClassName(clsBefore)); }
                     if (me.Level != lvBefore) Run(me, "/level " + lvBefore);
