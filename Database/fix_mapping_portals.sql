@@ -2,10 +2,16 @@
 -- Cada UPDATE solo cambia la fila si todavia tiene el valor viejo (se puede ejecutar mas de una vez).
 USE zf;
 
--- 1) Portal #501 (1214 -> 1217): llegaba a (363,13), fuera del mapa mine-four (184x184).
---    Nuevo destino: 2 casillas debajo del portal de salida del mapa (portal en 155-157, 89-91).
-UPDATE cq_portal SET portal_x = 156, portal_y = 93
-WHERE id = 573 AND mapid = 1217 AND portal_idx = 0 AND portal_x = 363 AND portal_y = 13;
+-- 1) Mapa 1217 (adv.z.>7.2): cq_map.file_name decia mine-four.DMap (184x184), pero su mapdoc es 1075
+--    (que usa newcanyon.DMap, 1000x1000) y es el mapa que dibuja el cliente. Su portal (363,13) y su punto
+--    de revivir (448,272) solo existen en newcanyon. Se corrige el archivo del mapa:
+UPDATE cq_map SET file_name = 'newcanyon.DMap'
+WHERE id = 1217 AND file_name = 'mine-four.DMap';
+
+--    Version anterior de este script movio el portal #501 a (156,93), que era una casilla de mine-four.
+--    Ese valor es pared en newcanyon: se devuelve al original (363,13).
+UPDATE cq_portal SET portal_x = 363, portal_y = 13
+WHERE id = 573 AND mapid = 1217 AND portal_idx = 0 AND portal_x = 156 AND portal_y = 93;
 
 -- 2) Generador #9349 (LavaBeast, FrozenGrotto5 2055): zona 1x1 en (1,1), el boss no aparecia.
 --    Nueva zona 20x20 en (90,262): 394 de 400 casillas caminables, igual que los otros generadores del mapa.

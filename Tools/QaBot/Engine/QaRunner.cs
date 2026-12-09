@@ -214,6 +214,9 @@ public sealed partial class QaRunner
             if (suites.Contains("mapping"))
                 await RunMappingSuiteAsync(bot, charId, request.LivePortals, request.LiveBosses, ct);
 
+            if (suites.Contains("client"))
+                await RunClientSuiteAsync(ct);
+
             await bot.DisconnectAsync();
             await Task.Delay(250, CancellationToken.None);
 
@@ -1048,7 +1051,8 @@ public sealed partial class QaRunner
             "trade_state" => ["trade_state"],
             "novelty" => ["novelty"],
             "mapping" => ["mapping"],
-            _ => ["auth", "permissions", "economy", "npc_movement", "trade_state", "novelty", "mapping"]
+            "client" => ["client"],
+            _ => ["auth", "permissions", "economy", "npc_movement", "trade_state", "novelty", "mapping", "client"]
         };
     }
 
@@ -1061,6 +1065,7 @@ public sealed partial class QaRunner
         if (suites.Contains("npc_movement")) total += 2;
         if (suites.Contains("trade_state")) total += 4;
         if (suites.Contains("novelty")) total += noveltyIterations;
+        if (suites.Contains("client")) total += 3;
         lock (_stateLock) _totalPlannedCases = total;
     }
 

@@ -69,6 +69,29 @@ public sealed class QaWorldRepository
         return list;
     }
 
+    /// <summary>Filas de cq_goods: la tienda (NPC ownerid) vende itemtype.</summary>
+    public async Task<List<(uint OwnerId, uint ItemType, uint MoneyType)>> FetchGoodsAsync(CancellationToken ct = default)
+    {
+        await using var conn = await OpenAsync(ct);
+        await using var cmd = new MySqlCommand("SELECT ownerid, itemtype, moneytype FROM cq_goods ORDER BY ownerid, id;", conn);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        var list = new List<(uint, uint, uint)>();
+        while (await r.ReadAsync(ct))
+            list.Add(((uint)Num(r, "ownerid"), (uint)Num(r, "itemtype"), (uint)Num(r, "moneytype")));
+        return list;
+    }
+
+    public async Task<HashSet<uint>> FetchItemTypeIdsAsync(CancellationToken ct = default)
+    {
+        await using var conn = await OpenAsync(ct);
+        await using var cmd = new MySqlCommand("SELECT id FROM cq_itemtype;", conn);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        var set = new HashSet<uint>();
+        while (await r.ReadAsync(ct))
+            set.Add((uint)Num(r, "id"));
+        return set;
+    }
+
     public async Task<List<PasswayRow>> FetchPasswaysAsync(CancellationToken ct = default)
     {
         await using var conn = await OpenAsync(ct);
