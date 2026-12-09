@@ -285,7 +285,10 @@ public sealed class ConquerBotClient : IAsyncDisposable
             GeneralActionType.CONFIRM_PROFICIENCIES,
             GeneralActionType.CONFIRM_SPELLS,
             GeneralActionType.CONFIRM_GUILD,
-            GeneralActionType.COMPLETE_LOGIN
+            GeneralActionType.COMPLETE_LOGIN,
+            // El cliente real manda tambien la accion 251: es la que deja LoginComplete = true en el servidor
+            // (sin ella el servidor no envia actualizaciones de plata ni guarda al cobrar).
+            GeneralActionType.UNKNOWN1
         };
 
         foreach (var act in loginActions)
