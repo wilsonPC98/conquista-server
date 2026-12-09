@@ -398,7 +398,7 @@ public sealed partial class QaRunner
                         AddFinding("economy", "Compra cantidad 0", FindingSeverity.Critico,
                             "Tienda entrega item gratis al enviar cantidad 0",
                             $"Con Param2=0 en NPC {nearbyShopGood.NpcId}, el inventario creció sin descontar plata.",
-                            $"ItemType={nearbyShopGood.ItemType} ({nearbyShopGood.ItemName}), Price={nearbyShopGood.Price}, Money: {before.Money}->{after.Money}, Items: {before.Items.Count}->{after.Items.Count}",
+                            $"ItemType={nearbyShopGood.ItemType} ({nearbyShopGood.ItemName}), Price={nearbyShopGood.Price}, Money: {before.Money}->{after.Money}, Items: {before.Items.Count}->{after.Items.Count}, Paquetes recibidos: {string.Join(" | ", events.Select(e => e.Summary).Take(12))}",
                             $"Enviar MsgItem(BUY, Identity={nearbyShopGood.NpcId}, Param1={nearbyShopGood.ItemType}, Param2=0, Param4=0).");
                         return (false, "Entregó item gratis con Param2=0");
                     }
