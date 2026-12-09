@@ -692,7 +692,14 @@ namespace MsgServer.Network.GameServer.Handlers
                     {
                         pClient.Character.Booth.Destroy();
                     }
-                    if (!pClient.Character.Booth.Create()) return;
+                    if (!pClient.Character.Booth.Create())
+                    {
+                        // El cliente ya se sento al pedir el puesto: lo ponemos de pie para que no quede trabado.
+                        pClient.Character.Booth.ForceStand();
+                        pClient.Character.Send("No hay un puesto libre aqui: ponte junto a un puesto del mercado.");
+                        pClient.Send(new MsgAction(pClient.Identity, (uint) EntityAction.STAND, pClient.Character.MapX, pClient.Character.MapY, GeneralActionType.CHANGE_ACTION));
+                        return;
+                    }
 
                     pMsg.Data = pClient.Character.Booth.Identity;
                     pMsg.X = pClient.Character.Booth.MapX;

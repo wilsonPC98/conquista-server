@@ -76,6 +76,19 @@ namespace MsgServer.Structures
             return true;
         }
 
+        /// <summary>Sale del estado de vendedor aunque el puesto este a medias: de pie, sin puesto, sin items.</summary>
+        public void ForceStand()
+        {
+            try { if (m_pShop != null) m_pMap.RemoveNpc(m_pShop); } catch { }
+            try { if (m_pNpc != null) { m_pNpc.Vending = false; m_pNpc.Name = ""; } } catch { }
+            m_vending = false;
+            m_pNpc = null;
+            m_pShop = null;
+            m_szWords = "";
+            if (Items != null) Items.Clear();
+            m_pOwner.Action = EntityAction.STAND;
+        }
+
         public bool Destroy()
         {
             m_szWords = "";
@@ -90,7 +103,7 @@ namespace MsgServer.Structures
                 m_pNpc = null;
                 m_pShop = null;
             }
-            Items.Clear();
+            if (Items != null) Items.Clear();
             return true;
         }
 
