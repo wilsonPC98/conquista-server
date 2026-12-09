@@ -1,12 +1,106 @@
--- Twin City tenia 3 NPC casi iguales (GarmentShoppingRush 455, AccessoriesShoppingRush 456, MountShoppingRush 457),
--- los tres con el aspecto "WarriorGod". Se deja UNO (455) mirando de frente al jugador (direccion 7 = SUR,
--- igual que MonkZhen en la sala de profesiones: lookface = modelo*10 + direccion) y se le pasan las
--- mercancias de los otros dos para no perder nada de lo que se vendia. Se puede repetir sin duplicar.
-INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly)
-SELECT 455, g.itemtype, g.moneytype, g.monopoly FROM cq_goods g
-WHERE g.ownerid IN (456, 457)
-  AND NOT EXISTS (SELECT 1 FROM cq_goods x WHERE x.ownerid = 455 AND x.itemtype = g.itemtype)
-GROUP BY g.itemtype, g.moneytype, g.monopoly;
-UPDATE cq_npc SET lookface = 50067 WHERE id = 455;
-DELETE FROM cq_goods WHERE ownerid IN (456, 457);
-DELETE FROM cq_npc WHERE id IN (456, 457);
+-- Twin City: 3 tiendas SEPARADAS (disfraces, accesorios, monturas), cada una con un NPC de profesion distinto,
+-- los tres de frente al jugador (direccion 7 = SUR, como MonkZhen en la sala de profesiones;
+-- lookface = modelo*10 + direccion):
+--   455 GarmentShoppingRush      (429,368)  guerrero  50007
+--   456 AccessoriesShoppingRush  (432,368)  monje     50037
+--   457 MountShoppingRush        (435,368)  ninja     50027
+-- Se puede repetir sin duplicar: recrea los NPC si faltan y deja las mercancias de cada tienda como en zf.sql.
+INSERT IGNORE INTO cq_npc (id, ownerid, playerid, name, type, lookface, idxserver, mapid, cellx, celly, datastr) SELECT 456, 0, 0, 'AccessoriesShoppingRush', type, 50037, idxserver, mapid, 432, 368, datastr FROM cq_npc WHERE id = 455;
+INSERT IGNORE INTO cq_npc (id, ownerid, playerid, name, type, lookface, idxserver, mapid, cellx, celly, datastr) SELECT 457, 0, 0, 'MountShoppingRush', type, 50037, idxserver, mapid, 435, 368, datastr FROM cq_npc WHERE id = 455;
+UPDATE cq_npc SET lookface = 50007 WHERE id = 455;
+UPDATE cq_npc SET lookface = 50037 WHERE id = 456;
+UPDATE cq_npc SET lookface = 50027 WHERE id = 457;
+DELETE FROM cq_goods WHERE ownerid = 455 AND itemtype NOT IN (193300,194300,192395,187775,192685,183305,183315,183325,183345,183365,183375,183385,183395,184315,184325,184335,184355,184375,185305,185315,185355,185525,187305,187455,187465);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 455, 193300, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 455 AND itemtype = 193300);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 455, 194300, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 455 AND itemtype = 194300);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 455, 192395, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 455 AND itemtype = 192395);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 455, 187775, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 455 AND itemtype = 187775);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 455, 192685, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 455 AND itemtype = 192685);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 455, 183305, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 455 AND itemtype = 183305);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 455, 183315, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 455 AND itemtype = 183315);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 455, 183325, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 455 AND itemtype = 183325);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 455, 183345, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 455 AND itemtype = 183345);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 455, 183365, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 455 AND itemtype = 183365);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 455, 183375, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 455 AND itemtype = 183375);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 455, 183385, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 455 AND itemtype = 183385);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 455, 183395, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 455 AND itemtype = 183395);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 455, 184315, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 455 AND itemtype = 184315);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 455, 184325, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 455 AND itemtype = 184325);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 455, 184335, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 455 AND itemtype = 184335);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 455, 184355, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 455 AND itemtype = 184355);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 455, 184375, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 455 AND itemtype = 184375);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 455, 185305, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 455 AND itemtype = 185305);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 455, 185315, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 455 AND itemtype = 185315);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 455, 185355, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 455 AND itemtype = 185355);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 455, 185525, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 455 AND itemtype = 185525);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 455, 187305, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 455 AND itemtype = 187305);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 455, 187455, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 455 AND itemtype = 187455);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 455, 187465, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 455 AND itemtype = 187465);
+DELETE FROM cq_goods WHERE ownerid = 456 AND itemtype NOT IN (380011,380012,380013,380014,380015,380016,370011,370012,370013,370014,370015,360021,360022,360023,360024,360025,360026,360027,360028,360029,360030,360031,360032,360033,360034,360035,360036,360037,360038,360039,360040,350011,350012,350013,350014,350015,350016,350017,350018,350019,350020);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 380011, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 380011);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 380012, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 380012);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 380013, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 380013);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 380014, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 380014);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 380015, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 380015);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 380016, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 380016);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 370011, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 370011);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 370012, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 370012);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 370013, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 370013);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 370014, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 370014);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 370015, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 370015);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 360021, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 360021);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 360022, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 360022);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 360023, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 360023);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 360024, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 360024);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 360025, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 360025);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 360026, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 360026);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 360027, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 360027);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 360028, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 360028);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 360029, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 360029);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 360030, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 360030);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 360031, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 360031);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 360032, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 360032);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 360033, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 360033);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 360034, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 360034);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 360035, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 360035);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 360036, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 360036);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 360037, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 360037);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 360038, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 360038);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 360039, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 360039);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 360040, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 360040);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 350011, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 350011);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 350012, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 350012);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 350013, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 350013);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 350014, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 350014);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 350015, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 350015);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 350016, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 350016);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 350017, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 350017);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 350018, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 350018);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 350019, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 350019);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 456, 350020, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 456 AND itemtype = 350020);
+DELETE FROM cq_goods WHERE ownerid = 457 AND itemtype NOT IN (200000,200001,200002,200003,200004,200005,200006,200007,200008,200009,200010,200011,200012,200100,200101,200102,200103,200104,200105,200106,200107,200108,200109,200110,200111);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 457, 200000, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 457 AND itemtype = 200000);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 457, 200001, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 457 AND itemtype = 200001);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 457, 200002, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 457 AND itemtype = 200002);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 457, 200003, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 457 AND itemtype = 200003);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 457, 200004, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 457 AND itemtype = 200004);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 457, 200005, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 457 AND itemtype = 200005);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 457, 200006, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 457 AND itemtype = 200006);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 457, 200007, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 457 AND itemtype = 200007);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 457, 200008, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 457 AND itemtype = 200008);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 457, 200009, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 457 AND itemtype = 200009);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 457, 200010, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 457 AND itemtype = 200010);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 457, 200011, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 457 AND itemtype = 200011);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 457, 200012, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 457 AND itemtype = 200012);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 457, 200100, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 457 AND itemtype = 200100);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 457, 200101, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 457 AND itemtype = 200101);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 457, 200102, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 457 AND itemtype = 200102);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 457, 200103, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 457 AND itemtype = 200103);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 457, 200104, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 457 AND itemtype = 200104);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 457, 200105, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 457 AND itemtype = 200105);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 457, 200106, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 457 AND itemtype = 200106);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 457, 200107, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 457 AND itemtype = 200107);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 457, 200108, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 457 AND itemtype = 200108);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 457, 200109, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 457 AND itemtype = 200109);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 457, 200110, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 457 AND itemtype = 200110);
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 457, 200111, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 457 AND itemtype = 200111);
