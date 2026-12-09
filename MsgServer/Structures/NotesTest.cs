@@ -122,7 +122,8 @@ namespace MsgServer.Structures
     public static partial class AutoTest
     {
         private const string NotesPath = @"C:\Juegos\COMANDOS-MAXPRO.txt";
-        private static int ShowMs = 5000;   // segundos por prueba (1s..5s), se cambia con /autotest all 3s
+        private static int ShowMs = 5000;
+        private static bool _fast;   // /autotest all x1   // segundos por prueba (1s..5s), se cambia con /autotest all 3s
         // Pestana de equipo de la ventana Estado: icono del hombre, 2da opcion de la columna izquierda (fraccion de la ventana del juego)
         private const double EquipTabX = 20.0 / 1859, EquipTabY = 255.0 / 1079;
 
@@ -252,13 +253,13 @@ namespace MsgServer.Structures
             switch (name)
             {
                 case "/maxpro":
-                    st.Show = "SE"; st.Dwell = ShowMs * 2;
+                    st.Show = "SE"; st.Dwell = _fast ? 800 : ShowMs * 2;
                     st.Check = (me, s, r) => ClassOf(me.Profession) != ClassCode(a1) ? "profesion=" + me.Profession + " (esperaba clase " + a1 + ")"
                         : me.Level != 140 ? "nivel=" + me.Level + " (esperaba 140)"
                         : me.Equipment.Items.Count < 5 ? "solo " + me.Equipment.Items.Count + " piezas equipadas" : null;
                     break;
                 case "/maxall":
-                    st.Show = "SE"; st.Dwell = ShowMs * 2;
+                    st.Show = "SE"; st.Dwell = _fast ? 800 : ShowMs * 2;
                     st.Check = (me, s, r) => (a1 != "" && ClassOf(me.Profession) != ClassCode(a1)) ? "profesion=" + me.Profession + " (esperaba clase " + a1 + ")"
                         : me.Level != 140 ? "nivel=" + me.Level + " (esperaba 140)"
                         : (me.Owner != null && me.Owner.VipLevel != 6) ? "VIP=" + me.Owner.VipLevel + " (esperaba 6)"
@@ -315,11 +316,11 @@ namespace MsgServer.Structures
             if (keys == "SE")   // Estado: mitad del tiempo en la pagina de datos y mitad en la pestana de equipo
             {
                 WinInput.Tap('S');
-                await Wait(me, ms / 2);
+                await Wait(me, _fast ? 300 : ms / 2);        // x1: 0.3 s hasta el cambio a la pestana de equipo
                 WinInput.ClickRel(EquipTabX, EquipTabY);
-                await Wait(me, ms / 2);
+                await Wait(me, _fast ? 500 : ms / 2);        // x1: equipo 0.5 s
                 WinInput.Tap('S');
-                await Task.Delay(350);
+                await Task.Delay(_fast ? 100 : 350);
                 return;
             }
             int each = ms / keys.Length;
@@ -329,7 +330,7 @@ namespace MsgServer.Structures
                 WinInput.Tap(c);
                 await Wait(me, each);
                 WinInput.Tap(c);
-                await Task.Delay(350);
+                await Task.Delay(_fast ? 100 : 350);
             }
         }
 
@@ -372,7 +373,7 @@ namespace MsgServer.Structures
                 else Run(me, st.Cmd);
             }
             catch (Exception ex) { err = "excepcion: " + ex.GetType().Name + ": " + ex.Message; }
-            await Task.Delay(600);
+            await Task.Delay(_fast ? 150 : 600);
             if (err != null) res.Causes.Add(err);
             try
             {
@@ -406,13 +407,16 @@ namespace MsgServer.Structures
         {
             if (!File.Exists(NotesPath)) { Say(me, "[AUTOTEST] No encuentro " + NotesPath + " (debe estar siempre ahi)."); return; }
             string[] lines = File.ReadAllLines(NotesPath, Encoding.UTF8);
-            ShowMs = 5000;
+            ShowMs = 5000; _fast = false; StepDelayMs = 450; BoothShowTicks = 10;
             var words = new List<string>();
             foreach (string w in (filter ?? "").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
             {
                 var ms = Regex.Match(w, @"^([1-5])s$", RegexOptions.IgnoreCase);
-                if (ms.Success) ShowMs = int.Parse(ms.Groups[1].Value) * 1000; else words.Add(w);
+                if (ms.Success) ShowMs = int.Parse(ms.Groups[1].Value) * 1000;
+                else if (w.Equals("x1", StringComparison.OrdinalIgnoreCase)) _fast = true;
+                else words.Add(w);
             }
+            if (_fast) { ShowMs = 500; StepDelayMs = 100; BoothShowTicks = 1; }   // x1: todo 0.5 s, mapas 0.3 s
             string f = string.Join(" ", words);
             string fl = f.ToLowerInvariant();
             bool onlyAuras = fl == "auras" || fl == "aura", onlyEffects = fl == "efectos" || fl == "efecto", onlySubs = fl == "pruebas";
@@ -429,7 +433,7 @@ namespace MsgServer.Structures
                     });
             if (all || onlyEffects)
                 foreach (string n in effects)
-                    steps.Add(new Step { Title = "Efecto /addeffect " + n, Cmd = "/addeffect " + n, Twice = true, Dwell = ShowMs / 2 });
+                    steps.Add(new Step { Title = "Efecto /addeffect " + n, Cmd = "/addeffect " + n, Twice = !_fast, Dwell = _fast ? 500 : ShowMs / 2 });
 
             var subs = new List<KeyValuePair<string, Func<Task>>>();
             if (all || onlySubs)
@@ -509,6 +513,7 @@ namespace MsgServer.Structures
                 Say(me, "[AUTOTEST] FALLO: " + r.Title + " => " + r.Causes.First());
             }
             if (path != null) Say(me, "[AUTOTEST] Informe completo con causas: " + path);
+            _fast = false; ShowMs = 5000; StepDelayMs = 450; BoothShowTicks = 10;
         }
     }
 }

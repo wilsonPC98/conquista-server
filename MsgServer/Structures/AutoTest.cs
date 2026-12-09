@@ -20,7 +20,8 @@ namespace MsgServer.Structures
     {
         private static readonly ConcurrentDictionary<uint, bool> Running = new ConcurrentDictionary<uint, bool>();
         private static readonly uint[] DefaultMaps = { 1002, 1077, 2055, 2054, 1999, 1217, 7003 };
-        private const int StepDelayMs = 450;
+        private static int StepDelayMs = 450;      // /autotest all x1 lo baja a 100 (cada mapa ~0.3 s)
+        private static int BoothShowTicks = 10;    // x500 ms que se muestra la venta del puesto (x1: 1 = 0.5 s)
 
         public static void Handle(Character me, string args)
         {
@@ -629,7 +630,7 @@ namespace MsgServer.Structures
                     {
                         Handlers.HandleItem(me, new MsgItem { Identity = me.Booth.Identity, Action = ItemAction.BOOTH_QUERY });
                         Say(me, $"[AUTOTEST] Puesto de {me.Name} vendiendo: {itemName} x1 a 1000 oro. Se queda 5 segundos en pantalla...");
-                        for (int t = 0; t < 10 && Active(me); t++) await Task.Delay(500);
+                        for (int t = 0; t < BoothShowTicks && Active(me); t++) await Task.Delay(500);
                     }
 
                     // 5) dejar el puesto
