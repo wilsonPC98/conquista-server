@@ -973,6 +973,8 @@ namespace MsgServer.Structures.Items
         {
             if (m_pOwner == null)
                 return 0;
+            if (MsgServer.Structures.PkBotManager.InRoom(m_pOwner))
+                return 0; // sala de practica PK: nunca se tumban objetos
             int nDropNum = 0;
             foreach (var item in Items.Values)
             {
@@ -1020,6 +1022,8 @@ namespace MsgServer.Structures.Items
         {
             if (m_pOwner == null)
                 return 0;
+            if (MsgServer.Structures.PkBotManager.InRoom(m_pOwner))
+                return 0; // sala de practica PK: nunca se tumban objetos
 
             var temp = new List<Item>();
             foreach (var item in Items.Values)

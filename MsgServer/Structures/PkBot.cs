@@ -117,6 +117,15 @@ namespace MsgServer.Structures
             return Sessions.TryGetValue(me.Identity, out s) ? s : null;
         }
 
+        /// <summary>True si el personaje esta dentro de su sala de practica PK.</summary>
+        public static bool InRoom(Character me)
+        {
+            if (me == null) return false;
+            var s = SessionOf(me);
+            if (s != null && s.MapIdentity == me.MapIdentity) return true;
+            return me.Map != null && me.Map.Name == "PkBotRoom";
+        }
+
         public static bool Start(Character me, PkBotConfig cfg)
         {
             Stop(me);
