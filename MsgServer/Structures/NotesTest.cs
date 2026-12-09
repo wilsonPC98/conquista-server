@@ -225,20 +225,22 @@ namespace MsgServer.Structures
             return Match(px, 262, StatusText, 40) >= 0.45 ? 1 : 2;
         }
 
-        /// <summary>Proporcion de pixeles con el color azul de las ventanas del juego en la zona del Inventario (sube al abrirlo).</summary>
-        public static double InventoryScore()
+        // ---- firma del marco del Inventario (ventana [0-153] de GUI.ini, pegada arriba a la derecha, 270x502): x relativo al borde derecho
+        private static readonly int[][] InventoryFrame =
+        {
+            new[]{162,472,55,78,99}, new[]{36,472,44,60,77}, new[]{202,472,55,75,93}, new[]{180,8,88,151,188}, new[]{188,8,78,143,179},
+            new[]{170,10,84,146,186}, new[]{178,472,44,62,80}, new[]{182,8,92,154,186}, new[]{86,472,55,75,93}, new[]{180,6,93,155,186},
+            new[]{178,8,92,154,188}, new[]{234,472,44,62,80}, new[]{76,472,44,62,80}, new[]{188,6,71,138,178}, new[]{190,10,75,144,182},
+            new[]{230,472,44,62,80}, new[]{130,472,49,75,91}, new[]{228,472,44,62,80}, new[]{182,6,88,150,187}, new[]{212,472,44,62,80}
+        };
+
+        /// <summary>-1 = no se puede ver, 0 = Inventario cerrado, 1 = abierto (ya en su sitio).</summary>
+        public static int InventoryState()
         {
             int w = ClientWidth();
             int[] px = Grab(Math.Max(0, w - 270), 0, 270, 502);
             if (px == null) return -1;
-            int n = 0, m = 0;
-            for (int y = 0; y < 502; y += 5)
-                for (int x = 0; x < 270; x += 5)
-                {
-                    int v = px[y * 270 + x]; int b = v & 0xFF, g = (v >> 8) & 0xFF, r = (v >> 16) & 0xFF;
-                    n++; if (b >= r + 20 && g >= r + 8 && b <= 150 && r <= 80) m++;
-                }
-            return (double)m / n;
+            return Match(px, 270, InventoryFrame, 34) >= 0.6 ? 1 : 0;
         }
     }
 
@@ -459,41 +461,35 @@ namespace MsgServer.Structures
         private static async Task<bool> ShowEquipTab()
         {
             if (!WinInput.CanSee) { WinInput.Click(WinInput.EquipBtnX, WinInput.EquipBtnY); await Task.Delay(150); return true; }
-            for (int intento = 0; intento < 2; intento++)
+            for (int intento = 0; intento < 4; intento++)
             {
                 int st = WinInput.StatusState();
                 if (st == 2) return true;
-                if (st != 1) return false;        // NUNCA clic si Estado no esta abierto: el clic caeria en el suelo y el PJ caminaria
+                if (st != 1) { await Task.Delay(150); continue; }   // NUNCA clic si Estado no esta abierto: el clic caeria en el suelo y el PJ caminaria
                 WinInput.Click(WinInput.EquipBtnX, WinInput.EquipBtnY);
-                if (await Until(() => WinInput.StatusState() == 2, 600)) return true;
+                if (await Until(() => WinInput.StatusState() == 2, 700)) return true;
             }
             return false;
         }
 
-        private static bool _invBlind;
-
         private static async Task<bool> SetInventory(bool open)
         {
-            double s0 = _invBlind ? -1 : WinInput.InventoryScore();
-            if (s0 < 0 || !WinInput.CanSee) { WinInput.Tap('I'); await Task.Delay(250); return true; }
-            WinInput.Tap('I');
-            double s1 = s0;
-            if (!await Until(() => { s1 = WinInput.InventoryScore(); return Math.Abs(s1 - s0) >= 0.10; }, 800))
+            if (!WinInput.CanSee) { WinInput.Tap('I'); await Task.Delay(open ? 700 : 300); return true; }
+            for (int intento = 0; intento < 2; intento++)
             {
-                _invBlind = true;                             // no se distingue en pantalla: desde ahora, solo la tecla
-                return true;
+                int st = WinInput.InventoryState();
+                if (st < 0) { WinInput.Tap('I'); await Task.Delay(open ? 700 : 300); return true; }
+                if ((st == 1) == open) return true;
+                WinInput.Tap('I');
+                if (await Until(() => (WinInput.InventoryState() == 1) == open, 1500)) return true;
             }
-            if ((s1 > s0) == open) return true;               // quedo como se queria
-            WinInput.Tap('I');                                // estaba al reves: otra pulsacion lo corrige
-            double s2 = s1;
-            await Until(() => { s2 = WinInput.InventoryScore(); return Math.Abs(s2 - s1) >= 0.10; }, 800);
-            return (s2 > s1) == open;
+            return false;
         }
 
         /// <summary>Comprueba al inicio que la lectura de pantalla de la ventana Estado funciona; si no, modo de tiempos fijos.</summary>
         private static async Task Calibrate()
         {
-            WinInput.CanSee = true; _invBlind = false;
+            WinInput.CanSee = true;
             int st = WinInput.StatusState();
             if (st < 0) return;                                           // no se puede leer: tiempos fijos
             if (st > 0) { await SetStatus(false); return; }               // estaba abierta y se reconoce: se cierra
@@ -668,7 +664,7 @@ namespace MsgServer.Structures
             {
                 // punto de partida conocido: Estado e Inventario cerrados
                 await Calibrate();
-                if (WinInput.CanSee && WinInput.InventoryScore() > 0.45) await SetInventory(false);
+                if (WinInput.CanSee) await SetInventory(false);
                 Say(me, WinInput.CanSee ? "[AUTOTEST] Leo la pantalla del juego: cada panel se comprueba antes de seguir."
                                         : "[AUTOTEST] No puedo leer la pantalla del juego (pantalla completa exclusiva?): uso tiempos fijos.");
             }
@@ -699,7 +695,7 @@ namespace MsgServer.Structures
             {
                 if (!offline)
                 {
-                    if (win) { try { await SetStatus(false); } catch { } }
+                    if (win) { try { await SetStatus(false); await SetInventory(false); } catch { } }
                     Run(me, "/infinito off"); Run(me, "/state visible");
                     if (ClassName(clsBefore) != null) { Run(me, "/maxpro " + ClassName(clsBefore)); }
                     if (me.Level != lvBefore) Run(me, "/level " + lvBefore);
