@@ -1705,9 +1705,7 @@ namespace MsgServer.Network.GameServer.Handlers
                         case "/parar":
                             {
                                 var me = pClient.Character;
-                                me.Booth.ForceStand();
-                                me.Send(new MsgAction(pClient.Identity, (uint) EntityAction.STAND, me.MapX, me.MapY, GeneralActionType.CHANGE_ACTION));
-                                me.Screen.RefreshSpawnForObservers();
+                                MsgServer.Structures.AutoTest.LeaveBooth(me);
                                 me.Send("[UNSTUCK] Estado de vendedor/sentado quitado: ya puedes moverte.", ChatTone.TALK);
                                 break;
                             }

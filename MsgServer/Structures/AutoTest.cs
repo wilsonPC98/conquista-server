@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using MsgServer.Network.GameServer.Handlers;
 using MsgServer.Structures.Entities;
 using MsgServer.Structures.Interfaces;
+using MsgServer.Structures.Items;
 using MsgServer.Structures.World;
 using ServerCore.Common;
 using ServerCore.Common.Enums;
@@ -33,6 +34,17 @@ namespace MsgServer.Structures
             if (Running.TryGetValue(me.Identity, out bool on) && on)
             {
                 Say(me, "[AUTOTEST] Ya esta corriendo. Usa /autotest stop para detenerlo.");
+                return;
+            }
+            if (args == "booth")
+            {
+                Running[me.Identity] = true;
+                Task.Run(async () =>
+                {
+                    try { await RunBoothAsync(me); }
+                    catch (Exception ex) { Say(me, "[AUTOTEST] Error booth: " + ex.Message); try { ServerKernel.Log.SaveLog(ex.ToString(), true, "autotest", LogType.EXCEPTION); } catch { } }
+                    finally { Running[me.Identity] = false; }
+                });
                 return;
             }
             if (args == "mall")
@@ -507,6 +519,142 @@ namespace MsgServer.Structures
                 me.Emoney = startEmoney;
             }
             Say(me, $"[AUTOTEST] MALL FIN: OK={ok} FALLO={fail} SALTADAS={skip}. CPs restaurados ({startEmoney}) y items de prueba borrados.");
+        }
+
+        /// <summary>Sale del estado de vendedor y levanta al personaje (para el y para quienes lo ven).</summary>
+        public static void LeaveBooth(Character me)
+        {
+            me.Booth.ForceStand();
+            var stand = new MsgAction(me.Identity, (uint)EntityAction.STAND, me.MapX, me.MapY, GeneralActionType.CHANGE_ACTION);
+            me.Send(stand);
+            try { me.Screen.Send(stand, true); } catch { }
+            try { me.Screen.RefreshSpawnForObservers(); } catch { }
+        }
+
+        private static GameNpc PickFlag(Map map, Random rnd, uint exceptId)
+        {
+            var flags = map.GameObjects.Values.OfType<GameNpc>().Where(n => n.Name == "ShopFlag" && !n.Vending && n.Identity != exceptId).ToList();
+            return flags.Count == 0 ? null : flags[rnd.Next(flags.Count)];
+        }
+
+        private static async Task<bool> OpenBoothAsync(Character me, GameNpc flag, uint mapId)
+        {
+            await Teleport(me, (ushort)(flag.MapX + 2), flag.MapY, mapId);
+            await Task.Delay(StepDelayMs * 2);
+            // Lo mismo que manda el cliente al hacer clic en un puesto: 111 (crear), luego 79 y 81 (sentarse).
+            Inject(me, new MsgAction(me.Identity, flag.Identity, (ushort)(flag.MapX + 3), flag.MapY, GeneralActionType.CREATE_BOOTH));
+            await Task.Delay(300);
+            if (me.Booth == null || !me.Booth.Vending) return false;
+            Inject(me, new MsgAction(me.Identity, (uint)EntityAction.SIT, me.MapX, me.MapY, GeneralActionType.CHANGE_ACTION));
+            await Task.Delay(300);
+            return true;
+        }
+
+        /// <summary>/autotest booth: abre un puesto al azar del mercado, vende un item, lo deja por comando y luego por "clic fuera + aceptar".</summary>
+        private static async Task RunBoothAsync(Character me)
+        {
+            Say(me, "[AUTOTEST] Puesto: inicio. Se usa un puesto libre al azar del mercado (mapa 1036); tus items no se pierden.");
+            const uint MarketMap = 1036;
+            uint homeMap = me.MapIdentity; ushort homeX = me.MapX, homeY = me.MapY;
+            uint startEmoney = me.Emoney;
+            int ok = 0, fail = 0;
+            var keep = new HashSet<uint>(me.Inventory.Items.Keys);
+            var rnd = new Random();
+            Item bought = null;
+
+            try
+            {
+                if (!ServerKernel.Maps.TryGetValue(MarketMap, out var market) || market == null)
+                { Report(me, false, "el mapa del mercado 1036 no esta cargado en el servidor", ref ok, ref fail); return; }
+
+                // 1) item a vender: uno al azar de la bolsa; si no hay, comprar uno al azar del Mall
+                Item toSell = me.Inventory.Items.Values.Where(i => i.CanBeSold && !i.IsLocked()).OrderBy(_ => rnd.Next()).FirstOrDefault();
+                if (toSell == null)
+                {
+                    me.Emoney = 1000000000;
+                    var cands = ServerKernel.Goods.Values.Where(g => g.OwnerIdentity == 2888 && ServerKernel.Itemtype.TryGetValue(g.Itemtype, out var t) && t.Monopoly == 0 && t.EmoneyPrice > 0)
+                        .Select(g => g.Itemtype).Distinct().OrderBy(_ => rnd.Next()).Take(15).ToList();
+                    foreach (uint t in cands)
+                    {
+                        if (me.Inventory.IsFull) break;
+                        Handlers.HandleItem(me, new MsgItem { Identity = 2888, Action = ItemAction.BUY, Param1 = t, Param2 = 1, Param4 = 1 });
+                        var nw = me.Inventory.Items.Values.FirstOrDefault(i => !keep.Contains(i.Identity) && i.Type == t);
+                        if (nw != null && nw.CanBeSold) { toSell = nw; bought = nw; break; }
+                        RemoveNew(me, keep);
+                    }
+                    me.Emoney = startEmoney;
+                    if (toSell == null) { Report(me, false, "no pude conseguir un item vendible (bolsa vacia y el Mall no dio ninguno)", ref ok, ref fail); return; }
+                    Say(me, $"[AUTOTEST] Puesto: la bolsa no tenia nada vendible; compre al azar {toSell.Itemtype.Name} del Mall.");
+                }
+                string itemName = toSell.Itemtype.Name;
+
+                uint lastFlag = 0;
+                for (int round = 1; round <= 2 && Active(me); round++)
+                {
+                    string how = round == 1 ? "dejar el puesto con el COMANDO" : "dejar el puesto con CLIC FUERA + ACEPTAR (simulado)";
+                    Say(me, $"[AUTOTEST] --- Ronda {round}: {how} ---");
+
+                    var flag = PickFlag(market, rnd, lastFlag);
+                    if (flag == null) { Report(me, false, "no hay puestos libres (ShopFlag) en el mercado", ref ok, ref fail); break; }
+                    lastFlag = flag.Identity;
+
+                    // 2) abrir puesto
+                    bool opened = await OpenBoothAsync(me, flag, MarketMap);
+                    Report(me, opened && me.Action == EntityAction.SIT, $"abrir puesto en bandera {flag.Identity} ({flag.MapX},{flag.MapY}): vendiendo={(me.Booth != null && me.Booth.Vending)}, pose={me.Action}", ref ok, ref fail);
+                    if (!opened) { LeaveBooth(me); continue; }
+
+                    // 3) poner el item a la venta
+                    Handlers.HandleItem(me, new MsgItem { Identity = toSell.Identity, Action = ItemAction.BOOTH_ADD, Param1 = 1000 });
+                    await Task.Delay(300);
+                    bool listed = me.Booth.Items.ContainsKey(toSell.Identity);
+                    Report(me, listed, $"poner {itemName} a la venta por 1000 oro: {(listed ? "en el puesto" : "NO quedo en el puesto")}", ref ok, ref fail);
+
+                    // 4) mostrar la venta 5 segundos (la ventana de compra del puesto)
+                    if (listed)
+                    {
+                        Handlers.HandleItem(me, new MsgItem { Identity = me.Booth.Identity, Action = ItemAction.BOOTH_QUERY });
+                        Say(me, $"[AUTOTEST] Puesto de {me.Name} vendiendo: {itemName} x1 a 1000 oro. Se queda 5 segundos en pantalla...");
+                        for (int t = 0; t < 10 && Active(me); t++) await Task.Delay(500);
+                    }
+
+                    // 5) dejar el puesto
+                    if (round == 1)
+                    {
+                        LeaveBooth(me);
+                        await Task.Delay(500);
+                    }
+                    else
+                    {
+                        // Lo que el servidor recibe cuando el cliente confirma salir: un paso de caminata. Se prueban las 8 direcciones.
+                        for (uint dir = 0; dir < 8 && me.Booth.Vending; dir++)
+                        {
+                            _injecting = true;
+                            try { Handlers.HandleWalk(me.Owner, new MsgWalk(dir, me.Identity, MovementType.WALK, me.MapIdentity)); }
+                            finally { _injecting = false; }
+                            await Task.Delay(200);
+                        }
+                        await Task.Delay(500);
+                    }
+                    bool left = !me.Booth.Vending && me.Action == EntityAction.STAND;
+                    bool npcGone = !me.Map.GameObjects.Values.OfType<DynamicNpc>().Any(d => d.Name == me.Name && d.MapIdentity == me.MapIdentity);
+                    bool itemKept = me.Inventory.Items.ContainsKey(toSell.Identity);
+                    Report(me, left && npcGone && itemKept, $"{how}: vendiendo={me.Booth.Vending}, pose={me.Action}, puesto en el mapa={(npcGone ? "quitado" : "SIGUE")}, item en bolsa={(itemKept ? "si" : "NO")}", ref ok, ref fail);
+                    if (!left) LeaveBooth(me);
+                    await Task.Delay(500);
+                }
+            }
+            finally
+            {
+                try { if (me.Booth != null && me.Booth.Vending) LeaveBooth(me); } catch { }
+                if (bought != null) me.Inventory.Remove(bought.Identity);
+                RemoveNew(me, keep);
+                me.Emoney = startEmoney;
+                await Teleport(me, homeX, homeY, homeMap);
+                await Task.Delay(700);
+                me.Screen.Clear();
+                me.Screen.LoadSurroundings();
+            }
+            Say(me, $"[AUTOTEST] PUESTO FIN: OK={ok} FALLO={fail}. Volviste a donde estabas.");
         }
 
         private static void Report(Character me, bool good, string text, ref int ok, ref int fail)

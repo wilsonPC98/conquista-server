@@ -709,6 +709,18 @@ namespace MsgServer.Network.GameServer.Handlers
                 }
 
                 #endregion
+                #region 112 - Suspend/leave Booth
+                case GeneralActionType.SUSPEND_BOOTH:
+                {
+                    // El cliente lo manda al confirmar "dejar el puesto": se cierra y se devuelve el paquete.
+                    if (pClient.Character.Booth != null && pClient.Character.Booth.Vending)
+                    {
+                        MsgServer.Structures.AutoTest.LeaveBooth(pClient.Character);
+                        pClient.Send(pMsg);
+                    }
+                    break;
+                }
+                #endregion
                 #region 114 - Get Surroundings
 
                 case GeneralActionType.GET_SURROUNDINGS:
