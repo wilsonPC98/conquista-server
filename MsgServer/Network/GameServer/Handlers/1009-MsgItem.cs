@@ -65,6 +65,7 @@ namespace MsgServer.Network.GameServer.Handlers
                         if (goods == null && !isHonor)
                         {
                             ServerKernel.Log.SaveLog(string.Format("Could not load item(type:{0}) for shop (id:{1})", pMsg.Param1, pMsg.Identity));
+                            pRole.Send("This item is not sold here (shop data missing on the server).");
                             return;
                         }
 
