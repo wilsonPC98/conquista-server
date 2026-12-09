@@ -139,6 +139,9 @@ namespace MsgServer.Network.GameServer.Handlers
                             monopoly = 3;
                         }
 
+                        // TEMPORAL (diagnostico QaBot): quitar despues de resolver BUG-001 compra cantidad 0.
+                        pRole.Send(string.Format("[QA-DBG] buy type={0} qty={1} price={2} param4={3} silver={4} login={5}",
+                            pMsg.Param1, buyAmount, itemtype.Price, pMsg.Param4, pRole.Silver, pRole.LoginComplete));
                         pRole.Inventory.Create(pMsg.Param1, (ushort) amount, monopoly);
                         break;
                     }
