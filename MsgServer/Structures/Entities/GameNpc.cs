@@ -109,6 +109,8 @@ namespace MsgServer.Structures.Entities
         }
 
         public bool Vending { get; set; }
+        /// <summary>Tipo de NPC de la base de datos (16 = bandera de puesto del mercado).</summary>
+        public int NpcKind { get { return (int) m_dbNpc.Type; } }
         public uint Task0 { get { return m_dbNpc.Task0; } }
         public uint Task1 { get { return m_dbNpc.Task1; } }
         public uint Task2 { get { return m_dbNpc.Task2; } }

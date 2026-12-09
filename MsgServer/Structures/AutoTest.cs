@@ -533,7 +533,10 @@ namespace MsgServer.Structures
 
         private static GameNpc PickFlag(Map map, Random rnd, uint exceptId)
         {
-            var flags = map.GameObjects.Values.OfType<GameNpc>().Where(n => n.Name == "ShopFlag" && !n.Vending && n.Identity != exceptId).ToList();
+            var all = map.GameObjects.Values.OfType<GameNpc>().ToList();
+            var flags = all.Where(n => n.NpcKind == 16 && !n.Vending && n.Identity != exceptId).ToList();
+            if (flags.Count == 0)
+                ServerKernel.Log.SaveLog($"[BOOTH] mapa {map.Identity}: objetos={map.GameObjects.Count}, GameNpc={all.Count}, tipo16={all.Count(n => n.NpcKind == 16)}, vendiendo={all.Count(n => n.NpcKind == 16 && n.Vending)}", true, "autotest", LogType.MESSAGE);
             return flags.Count == 0 ? null : flags[rnd.Next(flags.Count)];
         }
 
