@@ -97,11 +97,20 @@ namespace MsgServer.Network.GameServer.Handlers
 
                         byte monopoly = itemtype.Monopoly;
                         int amount = (int) buyAmount;
+                        // Este cliente (Shop.dat) siempre envia las compras de NPC como plata (Param4=0), aunque la tienda
+                        // venda en CPs (cq_goods.moneytype=1). Antes se descartaba sin aviso y el item nunca llegaba:
+                        // ahora una tienda de CPs cobra en CPs.
+                        if (pMsg.Param4 == 0 && !isHonor && goods.Moneytype == 1)
+                            pMsg.Param4 = 1;
                         if (pMsg.Param4 == 0)
                         {
                             if (!isHonor)
                             {
-                                if (goods.Moneytype != 0) return; // invalid money type
+                                if (goods.Moneytype != 0)
+                                {
+                                    pRole.Send("Esta tienda no vende con plata.");
+                                    return; // invalid money type
+                                }
                                 if (!pRole.ReduceMoney((long) itemtype.Price*buyAmount))
                                 {
                                     pRole.Send(ServerString.STR_NOT_ENOUGH_MONEY);
@@ -124,7 +133,16 @@ namespace MsgServer.Network.GameServer.Handlers
                         }
                         else if (pMsg.Param4 == 1)
                         {
-                            if (goods.Moneytype != 1) return;
+                            if (goods.Moneytype != 1)
+                            {
+                                pRole.Send("Esta tienda no vende con CPs.");
+                                return;
+                            }
+                            if (itemtype.EmoneyPrice <= 0)
+                            {
+                                pRole.Send("Este articulo no tiene precio en CPs.");
+                                return;
+                            }
                             if (!pRole.ReduceEmoney((long) itemtype.EmoneyPrice * buyAmount))
                             {
                                 pRole.Send(ServerString.STR_NOT_ENOUGH_EMONEY);
