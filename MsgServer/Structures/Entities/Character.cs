@@ -6504,18 +6504,41 @@ namespace MsgServer.Structures.Entities
                 Tile tile = _map[x, y];
                 if (tile.Access <= TileType.MONSTER)
                 {
-                    for (int i = 0; i < 8; i++)
+                    // Busca el tile caminable mas cercano en anillos crecientes (radio 1..5).
+                    bool foundStand = false;
+                    for (int radius = 1; radius <= 5 && !foundStand; radius++)
                     {
-                        ushort newX = (ushort)(x + Handlers.DELTA_WALK_X_COORDS[i]),
-                            newY = (ushort)(y + Handlers.DELTA_WALK_Y_COORDS[i]);
-                        if ((tile = _map[x, y]).Access > TileType.MONSTER)
+                        for (int dy = -radius; dy <= radius && !foundStand; dy++)
                         {
-                            x = newX;
-                            y = newY;
+                            for (int dx = -radius; dx <= radius; dx++)
+                            {
+                                if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != radius)
+                                    continue;
+                                int nx = x + dx, ny = y + dy;
+                                if (nx <= 0 || ny <= 0 || nx > ushort.MaxValue || ny > ushort.MaxValue)
+                                    continue;
+                                Tile candidate;
+                                try
+                                {
+                                    candidate = _map[(ushort) nx, (ushort) ny];
+                                }
+                                catch
+                                {
+                                    continue;
+                                }
+                                if (candidate.Access > TileType.MONSTER)
+                                {
+                                    x = (ushort) nx;
+                                    y = (ushort) ny;
+                                    tile = candidate;
+                                    foundStand = true;
+                                    break;
+                                }
+                            }
                         }
                     }
 
-                    if (tile.Access <= TileType.MONSTER)
+                    if (!foundStand)
                     {
                         Owner.Send(new MsgTalk("You can't stand there.", ChatTone.TOP_LEFT));
                         return;
