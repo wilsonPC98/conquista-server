@@ -235,6 +235,17 @@ namespace MsgServer.Structures
             Say(me, $"[BAG] Borrados {removed} items ocultos. Libres ahora: {me.Inventory.RemainingSpace()}");
         }
 
+        /// <summary>/clearbag: borra de la bolsa todo lo que NO es equipamiento. /clearequip: borra solo el equipamiento de la bolsa.</summary>
+        public static void ClearBag(Character me, bool equipment)
+        {
+            var targets = me.Inventory.Items.Values.Where(i => i.IsEquipment() == equipment).ToList();
+            int removed = 0;
+            foreach (var t in targets) if (me.Inventory.Remove(t.Identity)) removed++;
+            Say(me, equipment
+                ? $"[BAG] /clearequip: borrados {removed} equipamientos de la bolsa. Libres: {me.Inventory.RemainingSpace()}"
+                : $"[BAG] /clearbag: borrados {removed} items que no son equipamiento. Libres: {me.Inventory.RemainingSpace()}");
+        }
+
         /// <summary>/autotest shop: compra cada pergamino de mapa del Shopping Mall (2888), lo usa y restaura los CPs.</summary>
         private static async Task RunShopAsync(Character me)
         {
@@ -279,7 +290,11 @@ namespace MsgServer.Structures
                     Handlers.HandleItem(me, use);
                     await Task.Delay(1200);
                     bool moved = me.MapIdentity != mapBefore || me.MapX != homeX || me.MapY != homeY;
-                    Report(me, moved, label + $": cobro {paid} CPs, item recibido, usado -> mapa {me.MapIdentity} ({me.MapX},{me.MapY})" + (moved ? "" : " (NO teletransporto)"), ref ok, ref fail);
+                    uint idAct = item.Itemtype.IdAction;
+                    string why = moved ? "" : (idAct == 0 ? " (NO teletransporto: el item no tiene accion, cq_itemtype.action=0)"
+                        : !ServerKernel.GameActions.ContainsKey(idAct) ? $" (NO teletransporto: la accion {idAct} NO existe en cq_action)"
+                        : $" (NO teletransporto: la accion {idAct} existe pero no movio al personaje)");
+                    Report(me, moved, label + $": cobro {paid} CPs, item recibido, usado -> mapa {me.MapIdentity} ({me.MapX},{me.MapY})" + why, ref ok, ref fail);
 
                     // limpiar y volver
                     foreach (var left in me.Inventory.Items.Values.Where(i => i.Type == type).ToList())
@@ -295,11 +310,50 @@ namespace MsgServer.Structures
             }
 
             me.Emoney = startEmoney;
+
+            // Tiendas de NPC (oro): cada pergamino 10600xx vendido en cq_goods por un NPC distinto del Mall.
+            uint startSilver = me.Silver;
+            var npcGoods = ServerKernel.Goods.Values
+                .Where(g => g.OwnerIdentity != 2888 && g.OwnerIdentity != 6000 && g.Itemtype >= 1060020 && g.Itemtype <= 1060024)
+                .GroupBy(g => new { g.OwnerIdentity, g.Itemtype }).Select(g => g.Key).OrderBy(k => k.OwnerIdentity).ToList();
+            foreach (var sg in npcGoods)
+            {
+                if (!Active(me)) break;
+                string nm = ServerKernel.Itemtype.TryGetValue(sg.Itemtype, out var itn) ? itn.Name : "?";
+                string label = $"NPC tienda {sg.OwnerIdentity} vende {sg.Itemtype} {nm}";
+                try
+                {
+                    GameNpc npc = null; Map npcMap = null;
+                    foreach (var m in ServerKernel.Maps.Values)
+                        if (m.GameObjects.TryGetValue(sg.OwnerIdentity, out var o) && o is GameNpc gn) { npc = gn; npcMap = m; break; }
+                    if (npc == null) { Say(me, $"[AUTOTEST] {label}: el NPC no existe en ningun mapa (info)"); skip++; continue; }
+                    if (me.Inventory.RemainingSpace() <= 0) { Report(me, false, label + ": bolsa llena", ref ok, ref fail); continue; }
+
+                    await Teleport(me, (ushort)(npc.MapX + 1), npc.MapY, npcMap.Identity);
+                    await Task.Delay(StepDelayMs * 2);
+                    uint sBefore = me.Silver;
+                    int cBefore = me.Inventory.Items.Values.Count(i => i.Type == sg.Itemtype);
+                    Handlers.HandleItem(me, new MsgItem { Identity = sg.OwnerIdentity, Action = ItemAction.BUY, Param1 = sg.Itemtype, Param2 = 1, Param4 = 0 });
+                    await Task.Delay(500);
+                    uint paid = sBefore >= me.Silver ? sBefore - me.Silver : 0;
+                    bool got = me.Inventory.Items.Values.Count(i => i.Type == sg.Itemtype) > cBefore;
+                    Report(me, got && paid > 0, label + $" en mapa {npcMap.Identity}: cobro {paid} oro, item {(got ? "recibido" : "NO recibido")}", ref ok, ref fail);
+                    foreach (var left in me.Inventory.Items.Values.Where(i => i.Type == sg.Itemtype).ToList())
+                        me.Inventory.Remove(left.Identity);
+                }
+                catch (Exception ex)
+                {
+                    Report(me, false, label + ": excepcion " + ex.Message, ref ok, ref fail);
+                    try { ServerKernel.Log.SaveLog(ex.ToString(), true, "autotest", LogType.EXCEPTION); } catch { }
+                }
+            }
+            me.Silver = startSilver;
+
             await Teleport(me, homeX, homeY, homeMap);
             await Task.Delay(700);
             me.Screen.Clear();
             me.Screen.LoadSurroundings();
-            Say(me, $"[AUTOTEST] TIENDA FIN: OK={ok} FALLO={fail} SALTADAS={skip}. CPs restaurados a {startEmoney}.");
+            Say(me, $"[AUTOTEST] TIENDA FIN: OK={ok} FALLO={fail} SALTADAS={skip}. CPs y oro restaurados (CPs {startEmoney}).");
         }
 
         private static void Report(Character me, bool good, string text, ref int ok, ref int fail)

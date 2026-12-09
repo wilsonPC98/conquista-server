@@ -1707,6 +1707,18 @@ namespace MsgServer.Network.GameServer.Handlers
                                 break;
                             }
                         #endregion
+                        #region ClearBag
+                        case "/clearbag":
+                            {
+                                MsgServer.Structures.AutoTest.ClearBag(pClient.Character, false);
+                                break;
+                            }
+                        case "/clearequip":
+                            {
+                                MsgServer.Structures.AutoTest.ClearBag(pClient.Character, true);
+                                break;
+                            }
+                        #endregion
                         #region AutoTest
                         case "/autotest":
                             {
