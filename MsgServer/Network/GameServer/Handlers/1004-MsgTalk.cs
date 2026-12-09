@@ -1700,6 +1700,13 @@ namespace MsgServer.Network.GameServer.Handlers
                                 return;
                             }
                         #endregion
+                        #region AutoTest
+                        case "/autotest":
+                            {
+                                MsgServer.Structures.AutoTest.Handle(pClient.Character, string.Join(" ", commandFullParameters.Skip(1)));
+                                break;
+                            }
+                        #endregion
                         #region Chgmap
                         case "/chgmap":
                             {
