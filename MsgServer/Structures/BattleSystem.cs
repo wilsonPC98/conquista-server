@@ -56,7 +56,10 @@ namespace MsgServer.Structures
         {
             if (idRole >= 1000000)
             {
-                return m_pOwner.Map.Players.Values.FirstOrDefault(x => x.Identity == idRole);
+                var plr = m_pOwner.Map.Players.Values.FirstOrDefault(x => x.Identity == idRole);
+                if (plr != null) return plr;
+                // Bot de practica PK: Monster con id en rango de jugador.
+                return m_pOwner.Map.GameObjects.Values.FirstOrDefault(x => x.Identity == idRole) as IRole;
             }
             return m_pOwner.Map.GameObjects.Values.FirstOrDefault(x => x.Identity == idRole) as IRole;
         }

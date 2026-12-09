@@ -63,9 +63,11 @@ namespace MsgServer.Structures
             var list = new List<PkBotSkill>();
             foreach (var m in Magics)
             {
-                var t = ServerKernel.Magictype.Values.FirstOrDefault(x => x.Type == m[0] && x.Level == m[1]);
+                // Siempre al nivel maximo que exista en cq_magictype.
+                var t = ServerKernel.Magictype.Values.Where(x => x.Type == m[0]).OrderByDescending(x => x.Level).FirstOrDefault();
                 if (t == null || t.Crime != 1) continue;
-                list.Add(new PkBotSkill { Id = m[0], Level = m[1], Name = t.Name, Range = (int)Math.Max(2, Math.Min(t.Distance, 9)) });
+                int reach = (int)Math.Max(t.Distance, t.Range);
+                list.Add(new PkBotSkill { Id = m[0], Level = (ushort)t.Level, Name = t.Name, Range = Math.Max(2, Math.Min(reach, 12)) });
             }
             return list;
         }
@@ -94,6 +96,11 @@ namespace MsgServer.Structures
     public static class PkBotManager
     {
         public const uint NpcId = 60500;
+        /// <summary>NPC de salida que aparece dentro de cada sala.</summary>
+        public const uint ExitNpcId = 60501;
+        /// <summary>Destino al salir: Twin City, junto al NPC de entrada.</summary>
+        public const uint ExitMap = 1002;
+        public const ushort ExitX = 456, ExitY = 397;
         /// <summary>Base del identificador del bot: 3900000 = rango de jugadores (el cliente lo dibuja como jugador); 400000 = rango de monstruos.</summary>
         public static uint BotIdBase = 3900000;
         private static readonly ConcurrentDictionary<uint, PkBotConfig> Configs = new ConcurrentDictionary<uint, PkBotConfig>();
@@ -180,7 +187,7 @@ namespace MsgServer.Structures
                     cfg.Big = option == 52;
                     goto case 60;
                 case 60:
-                    d.AddText("Dificultad: cambia la velocidad de saltos, la frecuencia de ataques y su punteria. En Elite imita a un jugador top de arena, siempre dentro de lo humano.");
+                    d.AddText("Dificultad: cambia la velocidad de saltos, la frecuencia de ataques, su punteria y cuanto te quita por golpe (Basica 35%, Media 45%, Dificil 55%, Elite 65% de tu vida). En Elite imita a un jugador top de arena, siempre dentro de lo humano.");
                     for (int i = 0; i < PkBotConfig.DifficultyNames.Length; i++)
                         d.AddOption(PkBotConfig.DifficultyNames[i], (byte)(61 + i));
                     d.Show();
@@ -197,7 +204,7 @@ namespace MsgServer.Structures
                     d.Show();
                     return;
                 case 71:
-                    d.AddText("Suerte. Para salir de la sala escribe /botpk salir (o usa un pergamino de ciudad).");
+                    d.AddText("Suerte. Para salir habla con el NPC que esta dentro de la sala o escribe /botpk salir.");
                     d.AddOption("Gracias", 255);
                     d.Show();
                     Start(me, cfg);
@@ -231,6 +238,22 @@ namespace MsgServer.Structures
                 }
                 ShowSkills(d, cfg, cls);
             }
+        }
+
+        public static void ExitDialog(Character me, byte option, TQDialog d)
+        {
+            d.SetAvatar(0);
+            if (option == 1)
+            {
+                Stop(me);
+                if (me.MapIdentity != ExitMap) me.ChangeMap(ExitX, ExitY, ExitMap);
+                return;
+            }
+            var s = SessionOf(me);
+            d.AddText(s != null ? s.ScoreText() : "La sala ya termino.");
+            d.AddOption("Salir a Twin City", 1);
+            d.AddOption("Seguir peleando", 255);
+            d.Show();
         }
 
         private static void ShowSkills(TQDialog d, PkBotConfig cfg, PkBotClass cls)
@@ -268,14 +291,17 @@ namespace MsgServer.Structures
         private long _lastJumpAt, _nextJump, _nextAttack;
         private readonly Queue<long[]> _trail = new Queue<long[]>(); // {tick, x, y} del jugador
         private long _lastScore;
+        private PkModeType _oldPk;
+        private GameNpc _exitNpc;
+        private static readonly ushort[] Hairs = { 310, 311, 312, 313, 314, 315, 410, 411, 412, 413 };
 
         // jumpMin, jumpMax (ms), saltoMax (celdas), atkMin, atkMax (ms), punteria, dano (% vida del jugador)
         private static readonly double[][] Params =
         {
-            new[] { 1500, 2600, 5, 1500, 2400, 0.45, 0.02 },
-            new[] { 1000, 1800, 7, 1100, 1700, 0.60, 0.035 },
-            new[] { 700, 1300, 9, 800, 1300, 0.72, 0.05 },
-            new[] { 520, 1000, 10, 650, 1000, 0.82, 0.07 },
+            new[] { 1500, 2600, 5, 1500, 2400, 0.45, 0.35 },
+            new[] { 1000, 1800, 7, 1100, 1700, 0.60, 0.45 },
+            new[] { 700, 1300, 9, 800, 1300, 0.72, 0.55 },
+            new[] { 520, 1000, 10, 650, 1000, 0.82, 0.65 },
         };
 
         public PkBotSession(Character me, PkBotConfig cfg)
@@ -325,6 +351,9 @@ namespace MsgServer.Structures
                     _me.AddAttribute(ClientUpdateType.HITPOINTS, (long)(_me.MaxLife - _me.Life), true);
 
                 SpawnBot();
+                SpawnExitNpc();
+                _oldPk = _me.PkMode;
+                _me.PkMode = PkModeType.PK_MODE; // para poder atacar al bot
                 _running = true;
                 SendScore();
                 _me.Send("PK Bot: sala lista. Salir: /botpk salir", ChatTone.CENTER);
@@ -368,12 +397,29 @@ namespace MsgServer.Structures
             _bot.MapY = y;
             _bot.Bot = this;
             uint mesh = (uint)(1 * 10000 + (_cfg.Big ? 1004 : 1003));
-            _bot.ConfigureAsPlayer(mesh, 1, _cls.Prof, _cls.Head, _cls.Armor,
+            _bot.ConfigureAsPlayer(mesh, Hairs[_rnd.Next(Hairs.Length)], _cls.Prof, _cls.Head, _cls.Armor,
                 _cls.Right[Math.Min(_cfg.Weapon, _cls.Right.Length - 1)], _cls.Left[Math.Min(_cfg.Weapon, _cls.Left.Length - 1)],
                 (byte)140, "Bot " + _cls.Display);
             gen.Collection = new ConcurrentDictionary<uint, Monster>();
             gen.Collection.TryAdd(_bot.Identity, _bot);
             _map.AddMonster(_bot);
+        }
+
+        private void SpawnExitNpc()
+        {
+            var db = new DbNpc
+            {
+                Id = PkBotManager.ExitNpcId, Name = "Salida", Type = 2, Lookface = 2927,
+                Mapid = _map.Identity, Cellx = 50, Celly = 44, Idxserver = -1
+            };
+            _exitNpc = new GameNpc(db) { Name = "Salida", Map = _map };
+            _map.AddNpc(_exitNpc);
+        }
+
+        public string ScoreText()
+        {
+            return string.Format("Marcador: tus golpes {0}, golpes del bot {1}. Derribaste al bot {2} veces, el bot te derribo {3}.",
+                _playerHits, _botHits, _botKo, _ko);
         }
 
         // ---------------- Daño recibido por el bot ----------------
@@ -470,21 +516,20 @@ namespace MsgServer.Structures
             }
 
             // Ataques: solo si ya cayo del salto, hay alcance y toca por tiempo.
+            if (now >= _nextAttack && now - _lastJumpAt >= 350 && dist > AttackReach() + 0.5 && now - _lastJumpAt >= 450)
+            {
+                // Fuera de alcance: salta hacia el jugador para que sus habilidades lleguen.
+                ApproachJump();
+                _lastJumpAt = now;
+                _nextJump = now + _rnd.Next((int)P[0], (int)P[1] + 1);
+                dist = Calculations.GetDistance(_bot.MapX, _bot.MapY, _me.MapX, _me.MapY);
+            }
             if (now >= _nextAttack && now - _lastJumpAt >= 350)
             {
                 if (TryAttack(dist, now))
                     _nextAttack = now + _rnd.Next((int)P[3], (int)P[4] + 1);
                 else
                     _nextAttack = now + 150;
-            }
-
-            // Salud del jugador: si baja de 30% se cuenta como derribo y se recupera.
-            if (_me.Life < _me.MaxLife * 0.30)
-            {
-                _ko++;
-                _me.AddAttribute(ClientUpdateType.HITPOINTS, (long)(_me.MaxLife - _me.Life), true);
-                _me.Send("Fuiste derribado (" + _ko + "). Vida recuperada.", ChatTone.CENTER);
-                SendScore();
             }
 
             if (now - _lastScore > 5000)
@@ -522,6 +567,23 @@ namespace MsgServer.Structures
                 if (Valid(x, y, maxJump)) return Land(x, y);
             }
             return 0;
+        }
+
+        private void ApproachJump()
+        {
+            int maxJump = (int)P[2];
+            int reach = Math.Max(1, AttackReach() - 1);
+            for (int tries = 0; tries < 16; tries++)
+            {
+                double ang = _rnd.NextDouble() * Math.PI * 2;
+                int r = _rnd.Next(1, reach + 1);
+                int x = _me.MapX + (int)Math.Round(Math.Cos(ang) * r), y = _me.MapY + (int)Math.Round(Math.Sin(ang) * r);
+                if (Valid(x, y, maxJump)) { Land(x, y); return; }
+            }
+            // Demasiado lejos para un salto: salta lo maximo en linea recta hacia el jugador.
+            double dx = _me.MapX - _bot.MapX, dy = _me.MapY - _bot.MapY, len = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
+            int sx = _bot.MapX + (int)Math.Round(dx / len * maxJump), sy = _bot.MapY + (int)Math.Round(dy / len * maxJump);
+            if (Valid(sx, sy, maxJump + 1)) Land(sx, sy);
         }
 
         private bool Valid(int x, int y, int maxJump)
@@ -572,8 +634,8 @@ namespace MsgServer.Structures
             uint dmg = 0;
             if (hit)
             {
-                dmg = (uint)Math.Max(1, (long)(_me.MaxLife * P[6] * (0.8 + _rnd.NextDouble() * 0.4)));
-                dmg = (uint)Math.Min((long)dmg, Math.Max(1, (long)_me.Life - 1));
+                // Dano fijo por dificultad: % de la vida maxima del jugador (+-5%).
+                dmg = (uint)Math.Max(1, (long)(_me.MaxLife * (P[6] + (_rnd.NextDouble() - 0.5) * 0.10)));
             }
 
             if (skill != null)
@@ -597,8 +659,16 @@ namespace MsgServer.Structures
 
             if (hit && dmg > 0)
             {
-                _me.AddAttribute(ClientUpdateType.HITPOINTS, -(long)dmg, true);
                 System.Threading.Interlocked.Increment(ref _botHits);
+                if (dmg >= _me.Life)
+                {
+                    // Derribo: no muere de verdad (sin castigo de muerte); se cuenta y se recupera la vida.
+                    _ko++;
+                    _me.AddAttribute(ClientUpdateType.HITPOINTS, (long)(_me.MaxLife - _me.Life), true);
+                    _me.Send("El bot te derribo (" + _ko + "). Vida recuperada.", ChatTone.CENTER);
+                }
+                else
+                    _me.AddAttribute(ClientUpdateType.HITPOINTS, -(long)dmg, true);
                 SendScore();
             }
             return true;
@@ -616,8 +686,9 @@ namespace MsgServer.Structures
             catch { }
             try
             {
+                _me.PkMode = _oldPk;
                 if (_me.Map != null && _map != null && _me.Map.Identity == _map.Identity)
-                    _me.ChangeMap(_me.RecordMapX, _me.RecordMapY, _me.RecordMapIdentity);
+                    _me.ChangeMap(PkBotManager.ExitX, PkBotManager.ExitY, PkBotManager.ExitMap);
                 _me.Send(string.Format("PK Bot: fin. Tus golpes: {0} | golpes del bot: {1} | derribos tuyos: {2} | derribos del bot: {3}",
                     _playerHits, _botHits, _botKo, _ko), ChatTone.TOP_LEFT);
             }
@@ -630,6 +701,7 @@ namespace MsgServer.Structures
             try
             {
                 if (_bot != null && _map != null) _map.RemoveMonster(_bot);
+                if (_exitNpc != null && _map != null) _map.RemoveNpc(_exitNpc);
                 if (_map != null)
                 {
                     Map trash;

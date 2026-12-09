@@ -100,6 +100,9 @@ namespace MsgServer.Structures.Entities
             m_pPacket.LastProfession = prof;
             m_pPacket.FirstProfession = prof;
             m_pPacket.Helmet = head;
+            m_pPacket.HelmetColor = 3;
+            m_pPacket.ArmorColor = 3;
+            m_pPacket.ShieldColor = 3;
             m_pPacket.Armor = armor;
             m_pPacket.RightHand = right;
             m_pPacket.LeftHand = left;

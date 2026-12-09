@@ -782,7 +782,8 @@ namespace MsgServer.Structures.World
         {
             IScreenObject ret;
             if (idRole >= 1000000)
-                ret = Players.Values.FirstOrDefault(x => x.Identity == idRole);
+                ret = (IScreenObject)Players.Values.FirstOrDefault(x => x.Identity == idRole)
+                      ?? GameObjects.Values.FirstOrDefault(x => x.Identity == idRole); // bot de practica PK
             else
                 ret = GameObjects.Values.FirstOrDefault(x => x.Identity == idRole);
             if (ret == null) return null;
