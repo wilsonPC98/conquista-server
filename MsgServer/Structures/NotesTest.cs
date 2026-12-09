@@ -365,6 +365,7 @@ namespace MsgServer.Structures
             Captures[me.Identity] = cap;
             long e0 = LogWriter.ErrorCount;
             Snap snap = null; string err = null;
+            uint posMap = me.MapIdentity; ushort posX = me.MapX, posY = me.MapY;
             if (st.Before != null) { try { Run(me, st.Before); } catch { } await Task.Delay(300); }
             try { snap = TakeSnap(me); } catch { }
             try
@@ -374,7 +375,15 @@ namespace MsgServer.Structures
                 else Run(me, st.Cmd);
             }
             catch (Exception ex) { err = "excepcion: " + ex.GetType().Name + ": " + ex.Message; }
-            await Task.Delay(_fast ? 150 : 600);
+            // el cliente necesita tiempo para recibir el equipo nuevo ANTES de abrir Estado (si no, enseña el de la clase anterior)
+            await Task.Delay(st.Show == "SE" ? (_fast ? 1200 : 1500) : (_fast ? 150 : 600));
+            // ningun comando debe mover al personaje (salvo las subpruebas de viaje): si lo movio, se devuelve y queda anotado
+            if (custom == null && me.Owner != null && (me.MapIdentity != posMap || me.MapX != posX || me.MapY != posY))
+            {
+                res.Causes.Add("el comando movio al personaje a mapa " + me.MapIdentity + " (" + me.MapX + "," + me.MapY + "); se devolvio a (" + posX + "," + posY + ")");
+                await Teleport(me, posX, posY, posMap);
+                await Task.Delay(300);
+            }
             if (err != null) res.Causes.Add(err);
             try
             {
